@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+/.video-edit/
+/footage/
+/renders/
+/dist/
+/build/
+/.venv/
+node_modules/
+__pycache__/
+*.pyc
