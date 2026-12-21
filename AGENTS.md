@@ -2,7 +2,17 @@
 
 ## Project Structure
 
-agentcut is a TypeScript CLI that lets coding agents edit video through FFmpeg. Keep the entry point in `src/cli.ts`, commands in `src/commands/`, FFmpeg and ffprobe wrappers in `src/ffmpeg/`, and tests in `tests/`. Build output goes in `dist/`. Milestones live in `docs/PROJECT_PLAN.md` and challenge evidence in `docs/evidence-pack/`. Keep footage, generated previews, `.agentcut/` project state, and credentials out of Git.
+agentcut is a TypeScript CLI that lets coding agents edit video through FFmpeg.
+
+- `src/cli.ts` and `src/cli/` parse registered command arguments, run tools, and present progress and results.
+- `src/tools/` defines the typed `Tool` interface and `ToolRegistry`. Register tools through `src/commands/register-tools.ts` with Zod schemas and CLI presentation metadata.
+- `src/commands/` contains the doctor, init, trim, and concat tools. Each depends on `MediaEngine` from `src/media/`. Implement concrete FFmpeg and ffprobe operations in `src/ffmpeg/`.
+- `src/project/` manages per-invocation `ProjectContext`, manifest loading, staged output publication, source-file protections, and edit history.
+- `tests/` contains unit tests and generated-footage integration tests. Build output goes in `dist/`.
+
+The execution flow is CLI → ToolRegistry → Tool → MediaEngine → FfmpegEngine → FFmpeg/ffprobe. Pass project state and execution options through ProjectContext. Stage edits before publishing them and record successful operations in `.agentcut/history.jsonl`. Never overwrite selected or indexed source footage.
+
+Milestones live in `docs/PROJECT_PLAN.md` and challenge evidence in `docs/evidence-pack/`. Keep footage, generated renders, `.agentcut/` project state, and credentials out of Git.
 
 ## Build, Test, and Development Commands
 
@@ -12,7 +22,8 @@ Use Node.js 20 or newer (20.19+ for development tooling), with FFmpeg and ffprob
 - `npm run dev -- doctor` runs the CLI directly from TypeScript.
 - `npm run build` compiles the CLI to `dist/`.
 - `node dist/cli.js doctor` runs the compiled CLI. In a footage folder, run `node /path/to/agentcut/dist/cli.js init --json`.
-- `npm test` runs Vitest, including the generated-footage integration test when FFmpeg is installed.
+- From a footage folder, run `node /path/to/agentcut/dist/cli.js trim "clip.mp4" --start 00:00:01 --end 5 --json` or `node /path/to/agentcut/dist/cli.js concat "clip1.mp4" "clip2.mp4" --output renders/joined.mp4 --json`. Renders default to `renders/`, and existing outputs require `--force`.
+- `npm test` runs Vitest, including real FFmpeg/ffprobe integration tests that generate footage and verify trim and concat output durations when the executables are installed.
 - `npm run lint` runs ESLint, `npm run typecheck` checks TypeScript, and `npm run format` formats files using Prettier.
 
 CI runs lint, typecheck, test, and build using these same commands. Keep these instructions current when adding tooling.

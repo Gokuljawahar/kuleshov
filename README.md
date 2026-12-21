@@ -2,7 +2,7 @@
 
 agentcut is a TypeScript CLI that wraps FFmpeg so coding agents such as Codex can edit videos through chat. Put your footage in a folder, run `agentcut init`, and ask your agent to do things such as trim the first ten seconds or join clips. The agent calls agentcut commands, which run FFmpeg safely and reproducibly.
 
-The initial scaffold provides two commands to check your FFmpeg installation and index your footage. Editing commands are planned for subsequent milestones.
+The CLI provides commands to check your FFmpeg installation, index footage, trim clips, and concatenate clips.
 
 - `src/` contains the CLI, command implementations, and FFmpeg wrapper.
 - `tests/` contains Vitest unit and integration tests.
@@ -30,7 +30,43 @@ The CLI is also exposed as `agentcut` through the npm package's executable entry
 
 `init` scans regular video files in the current directory, using supported video extensions such as MP4, MOV, MKV, AVI, and WebM. It writes `.agentcut/project.json` with the project name, creation date, and a sorted list of relative video paths, durations in seconds, resolutions in pixels, and codecs. Unavailable durations are represented by `null`. Rerun `init` to refresh the list while preserving the project's name and creation date. Unreadable or corrupt files are skipped and reported with their relative paths and reasons (in the `skipped` array when using `--json`). A completed scan succeeds even when files are skipped. Unexpected errors, such as a missing ffprobe executable, leave the previous manifest intact.
 
-Both commands accept `--json` for a single machine-readable result on standard output, including errors. Failures exit with a nonzero status.
+All commands accept `--json` for a single machine-readable result on standard output, including errors. CLI exit code 0 indicates success (including an init scan that skips unreadable files). Exit code 1 indicates an unavailable dependency, invalid command or input, cancellation, or other execution failure. FFmpeg operations with a known input duration show an updating progress line on standard error in human mode. `--json` emits only the final result. Press Ctrl+C to cancel a running operation.
+
+## Editing footage
+
+```sh
+agentcut trim "first clip.mp4" --start 00:00:02.500 --end 10
+agentcut concat "first clip.mp4" "second clip.mp4" --output renders/joined.mp4 --json
+```
+
+Trim accepts non-negative seconds or `HH:MM:SS(.ms)`. The end time must be after the start and within the source duration. Cuts are accurate to the available video frame timestamps.
+
+- **Stream copy** preserves the encoded streams when copying the entire clip into a compatible container, or when both partial-cut boundaries are verified keyframes (or the end is EOF) and packet timing is safe. Partial cuts with audio, B-frames, or nonzero start timestamps are re-encoded to avoid unsafe packet boundaries.
+- **Re-encode** decodes and trims the requested range for other cuts. The result reports which mode was used and why.
+- **Concat** joins clips in the supplied order using stream copy when their stream parameters and output container are compatible. Otherwise it decodes and normalizes video to the first clip's dimensions (rounded up to even values), frame rate, and square pixels, preserving the aspect ratio with padding. When any input contains audio, it normalizes audio to stereo at 48 kHz and supplies silence for clips with no audio.
+
+The editing tools use the primary video and first audio stream. Re-encoded MP4/MOV/MKV outputs use H.264 and AAC. WebM uses VP9 and Opus, and AVI uses MPEG-4 and MP3.
+
+Default renders are MP4 files under `renders/`, named for the input and trim range or the first concat input and clip count. `--output <file>` selects a different output path. An existing output requires `--force` to replace it. Selected inputs and indexed project footage are protected from overwrite, including file aliases. Successful edits append a JSON Lines record containing the timestamp, tool, input paths (and trim times if applicable), and final output path to `.agentcut/history.jsonl`.
+
+## Architecture
+
+```text
+CLI (src/cli.ts) -> ToolRegistry (Zod input schemas)
+                         |
+                         v
+                   Tool implementations
+                    |                 |
+                    v                 v
+               MediaEngine      ProjectContext
+                    |           (project paths, manifest,
+                    v            progress, cancellation)
+                FfmpegEngine           |
+                    |                  v
+           FFmpeg / ffprobe     staged renders + JSONL history
+```
+
+Each command implements the generic `Tool<Input, Result>` interface and registers its input schema, CLI arguments, and result presentation through `src/commands/register-tools.ts`. The registry validates inputs before invoking the tool. Tools depend on the `MediaEngine` interface, which the FFmpeg adapter implements. The streaming runner reports progress and supports cancellation. Editing utilities stage output, protect source files, publish the finished render, and append project history. The planned MCP server can use the same registry and tool execution path.
 
 ## Development
 
@@ -43,7 +79,7 @@ npm run build
 npm run format
 ```
 
-The integration test generates its own two-second test video and skips if FFmpeg or ffprobe is missing.
+The integration tests generate their own test footage and skip when the required FFmpeg executable is missing. Render tools can call the streaming runner with the input's `durationSeconds`, `context.execution` (progress callback and cancellation signal), and a configurable `timeoutMs`. FFmpeg defaults to no timeout and FFprobe defaults to 30 seconds. Set `timeoutMs: 0` to disable a timeout.
 
 ## Build Challenge submission
 
