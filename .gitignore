@@ -1,12 +1,13 @@
 .env
 .env.*
 !.env.example
-/.video-edit/
+.agentcut/
 /footage/
 /renders/
 /dist/
 /build/
 /.venv/
 node_modules/
+coverage/
 __pycache__/
 *.pyc
