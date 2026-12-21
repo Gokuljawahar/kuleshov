@@ -2,6 +2,8 @@
 
 Create one Markdown file per lifecycle stage when the eight official workshop names are available. Use the exact names as headings. Record the task, Codex capability used, outcome, verification, and links to supporting commits or artifacts.
 
+[Design stage proposal and verification](design.md) · [Architecture](../ARCHITECTURE.md)
+
 | Judging criterion                     | Weight | Evidence                                                     |
 | ------------------------------------- | -----: | ------------------------------------------------------------ |
 | Lifecycle Coverage and Depth          |     30 | Decisions and outcomes across eight stages                   |
