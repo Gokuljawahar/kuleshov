@@ -1,15 +1,15 @@
-# 003 · Use evidence from local analysis and opt-in vision
+# 003 · Ask once per project about agent access
 
-**Status** — Proposed for director review, 21 December 2026.
+**Status** — Proposed for the January demo, 21 December 2026.
 
 ## Context
 
-Transcripts miss silent actions. Sending a whole library to a hosted model would expose private footage and make cost difficult to control.
+A director may use a hosted agent throughout an edit. Repeating the same question on every search makes approval hard to follow.
 
 ## Decision
 
-Index speech, shot changes, timecoded keyframes and audio locally. Retrieve small evidence sets on demand. Require per-batch consent for sending any selected content to a hosted agent. A fully local session needs a local agent or local human review.
+Offer one choice for the project and named recipient. In agent mode, selected transcripts, keyframes and shot context may reach that agent. Kuleshov keeps raw footage, audio, proxies and renders local. Withhold access until consent. Ask again if the recipient changes. Offer fully local use with a local agent or direct CLI.
 
 ## Consequences and verification
 
-Sparse frames can miss motion. Preserve provenance, let the agent request nearby samples and mark uncertain descriptions. Verify that refusing disclosure prevents text and image payloads from leaving the trusted environment.
+Test two searches under one consent, refusal, recipient change and switching to local mode. Explain that old disclosures cannot be recalled. A shell-enabled client can read accessible files independently. Keep private folders out of its reach.

@@ -1,256 +1,270 @@
 # Kuleshov architecture
 
-**Proposed for director review · 21 December 2026**
+**Design revision · 21 December 2026 · Awaiting director review**
 
-A director asks, “Make a minute about our last day together. Start with the empty gate, then show why leaving was hard.” The agent finds the gate, the laughter and the goodbye in the footage. It offers two openings with source timecodes. The director chooses one, watches a rough cut and asks for a longer pause. Kuleshov should be able to explain every cut, reproduce the approved version and return to an earlier one.
+“Make a minute about our last day together. Open on the empty gate. Show why leaving was hard. Cut the boring parts, but keep the pause before the goodbye.”
 
-**What works today.** The TypeScript CLI exposes `doctor`, `init`, `trim` and `concat` through a typed registry. It uses FFmpeg and ffprobe, a project manifest, staged renders and an edit log. Everything below describes a proposed design. Tool names in the diagrams illustrate contracts. MCP, analysis, approval enforcement, timeline rendering and interchange are future work.
+The director decides what matters. The coding agent suggests a story. Kuleshov finds the evidence, explains its suggestions and makes the cut. Today only `doctor`, `init`, `trim` and `concat` ship in the command-line interface (CLI). The rest of this document is a proposal.
 
-**Review target.** Demonstrate the full conversation on roughly one hour of footage. Design for 100–200 hours through incremental indexing, bounded queries and resumable jobs. A one-hour demo cannot establish performance at that scale.
+## MVP by 10 January 2027
 
-## 1. Who does what
+The minimum viable product (MVP) has one test. Can a director turn **roughly one hour of local footage into a one-minute story** through chat, change their mind and see the difference?
 
-The director owns editorial decisions. The coding agent interprets the brief and proposes changes. Kuleshov owns media access, validation, estimates, execution and project state. CLI and MCP share [one tool contract](decisions/001-tool-contract.md). Agent instructions explain the workflow and how to ask for approval.
+| Scope                    | What the director will see                                                                                                                                                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Live demo                | On one prepared machine, connect Codex through the Model Context Protocol (MCP) or run the same CLI tools. Choose project privacy once. Scan a folder, make smaller editing copies called proxies, find shots and transcribe speech locally. Resume an interrupted index.                                           |
+| Live editorial decisions | Ask for five highlights with reasons, tag the quiet goodbye and compare two outlines. Approve one in chat. Watch a 540p rough cut. Ask for a tighter middle and two more seconds at the gate. Compare revisions and undo one.                                                                                       |
+| Live delivery            | Approve a mood and the estimated job. Render a 1080p MP4 at 24 frames per second (fps) from originals with linked audio. Export the cut list as OpenTimelineIO (OTIO) JSON and Final Cut Pro XML (FCPXML). Check timing and report omissions.                                                                       |
+| Stubbed                  | Setup reports missing dependencies and prints install instructions and an MCP configuration example. The director installs tools and connects the client manually. No automated installer or configuration writes.                                                                                                  |
+| Design only              | 100–200 hour validation, parallel processing, automatic laughter and face recognition, signed approvals, full color management, multitrack mixing, music, styled subtitles, transitions, edit decision list (EDL) export and editor import certification. Multi-client certification and npm publication also wait. |
+
+Use rights-cleared footage with standard dynamic range (SDR) color, a mix of speech and quiet moments, and at least one repeated view. Pre-index the hour for the live presentation. Show a fresh file and a resumed job live, and show the full run’s measured time and disk use separately. That keeps the demo honest about waiting time.
+
+**Pass condition.** Trace each used range back to its original. Show why a quiet shot survived, a before-and-after preview and a blocked unconfirmed render. Verify unchanged sources, the master’s duration and both export cut lists. The [daily plan](PROJECT_PLAN.md#daily-schedule) reserves 9 January for rehearsal and recovery.
+
+## Interest scoring
+
+A **shot** is a continuous stretch between cuts. A **beat** is one idea the story needs to convey. The score helps the agent find candidates for a beat. A quiet farewell may carry more meaning than the loudest moment in the film.
+
+### What earns points
+
+Version 1 is a fixed rule. Store each measurement, its contribution and the time of the strongest event. Each factor ranges from 0 to 1. Clamp means to keep a value within that range.
+
+| Signal     | Points | How to measure it                                                                                                                                                                                                                                                                                                                                      |
+| ---------- | -----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Speech S   |     20 | Divide the seconds covered by transcript segments by shot duration. Count overlapping segments once. Show silent intervals separately using FFmpeg `silencedetect`. A gap in the transcript alone cannot establish silence.                                                                                                                            |
+| Sound A    |     20 | Use FFmpeg `astats` to measure loudness in half-second windows. Compare the shot’s loudest window with the source median in decibels, excluding silence. Divide the positive difference by 12 and clamp. A transcript cue such as “[laughter]” or director tag `laugh` sets A to 1. Label the evidence. A loud sound alone is never labelled laughter. |
+| Motion M   |     15 | Sample the 8-bit proxy at 5 fps. FFmpeg `signalstats` reports the change in brightness between frames as `YDIF`. Skip the cut itself. Divide the median change inside the shot by 20 and clamp. Camera shake can score highly too.                                                                                                                     |
+| Length L   |     10 | For duration d in seconds, use the smallest of 1, d/2 and 8/d. A 2–8 second shot earns all 10 points. A 16-second shot earns 5. A long take can still contain a great excerpt.                                                                                                                                                                         |
+| Variety V  |     15 | Compare the middle frame to the previous shot in the same source. Reduce both to 8×8 grayscale samples. Divide the mean absolute pixel difference by 40 and clamp. Give the first shot 0.5. Similar views rank lower.                                                                                                                                  |
+| Director T |     20 | `favorite` earns 1. Untagged earns 0. `keep` protects a shot even at a low score. `avoid` removes it from automatic suggestions. Require the director to resolve conflicting keep and avoid tags.                                                                                                                                                      |
+
+**Score = round(20S + 20A + 15M + 10L + 15V + 20T)**, from 0 to 100. Round once at the end. Missing evidence contributes zero and is flagged as unavailable. Distinguish missing audio from measured silence. Surface incomplete coverage alongside the ranking. Recompute after a tag change or a successful retry. Break ties by asset ID and source start time. Faces have no weight in this version.
+
+**Worked example.** At 00:12:08, a four-second shot contains two seconds of speech, a laughter cue and a favorite tag. Motion measures 0.4 and variety 0.8. The result is **78** from 10 + 20 + 6 + 10 + 12 + 20. Show those contributions and a frame beside the source time. Remove the favorite tag and the score becomes 58.
+
+### Two requests the demo must handle
+
+- **“Find the best moments.”** Search by interest, highest first. Take up to five candidates. Skip a view that closely matches a chosen frame (the same variety comparison below 0.2). Offer repeated views as alternates. Show timecodes, frames and reasons. Use the strongest moment to suggest a shorter range within a long take. Check the words on both sides of each cut.
+- **“Make it less boring.”** Within each beat, flag scores below 35, repeated views and silent stretches over two seconds. Show proposed changes with seconds saved. For example, cut a repeated six-second walk to two seconds and hold the gate two seconds longer. Net change is two seconds shorter. Protect `keep` shots, complete sentences and approved pauses. Ask before dropping a beat. Save a new plan and compare previews.
+
+The weights are starting values. During rehearsal, compare the top five with five director picks. Record overlap, missed quiet moments and false positives such as applause or camera shake. Keep the original evidence and scoring version with each shortlist. See [decision 013](decisions/013-interest.md).
+
+## Seven layers
 
 ```mermaid
 flowchart TB
-  D[Director] <-->|Brief, options, decisions| A[Coding agent]
-  A <-->|JSON| C[CLI]
-  A <-->|Tool calls| M[Local MCP server]
-  C --> R[ToolRegistry and ProjectContext]
+  D[Director] <-->|Brief, choices and notes| A[Coding agent]
+  A <--> C[CLI with JSON]
+  A <--> M[Local MCP server]
+  C --> R[Shared tool registry and project context]
   M --> R
-  R --> G[Validation, estimates and approval checks]
-  subgraph layers[Seven layers]
-    direction TB
+  R --> G[Validate inputs, privacy and job estimates]
+  subgraph Layers[Seven layers]
     S[1. Setup] --> I[2. Ingest]
     I --> U[3. Understand]
     U --> B[4. Story]
     B --> P[5. Edit Plan]
     P --> V[6. Review Loop]
-    V -->|Notes| P
+    V -->|Revise| P
     V -->|Approved cut| F[7. Finish]
   end
   G --> S
-  G --> B
-  G --> V
-  I --> W[Local media and analysis workers]
-  U --> W
-  V --> W
-  F --> W
-  W --> X[(Project index and artifact files)]
-  P --> X
+  I --> Q[One local queue]
+  U --> Q
+  Q --> X[(SQLite and proxy files)]
   B --> X
+  P --> J[Versioned plan files]
+  V --> J
+  F --> J
 ```
 
-The arrows inside the layers show dependencies. Every invoked tool passes through the same checks, including a resumed job or a direct tool call.
+The arrows show the usual order. Each tool enters through the registry. The director can reopen any saved revision.
 
-| Layer          | Responsibility                                                                                                                                                                       | Result the director can inspect                                 |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| 1. Setup       | Detect OS, architecture, executables, encoders, free space and installed agent CLIs. Propose a scoped install and configuration diff for Codex, Claude Code, Kiro CLI or Gemini CLI. | Capability report, exact changes and rollback instructions      |
-| 2. Ingest      | Scan approved roots read-only, identify sources, probe streams, capture date, camera and optional GPS, then queue proxies.                                                           | Inventory, skipped files, missing metadata and estimates        |
-| 3. Understand  | Detect shots, group scenes, align speech and audio events, extract keyframes and build search entries.                                                                               | Searchable evidence with source ranges, confidence and coverage |
-| 4. Story       | The agent compares candidate structures, cites shots for each beat and flags missing coverage.                                                                                       | Editable outline with alternatives and a duration budget        |
-| 5. Edit Plan   | Resolve beats to source ranges, tracks, transitions and sound cues. Check handles, timing and missing media.                                                                         | Versioned timeline and a readable change list                   |
-| 6. Review Loop | Render a low-resolution preview, bind notes to that revision and propose a new cut.                                                                                                  | Timecoded review, comparison and picture-lock decision          |
-| 7. Finish      | Apply approved looks, mix, captions and delivery settings. Conform against the originals.                                                                                            | Proof, quality report, master and optional editor handoff       |
+1. **Setup** checks the machine and prints the missing steps. The demo uses local FFmpeg, ffprobe, whisper.cpp and SQLite. No Python runtime is required.
+2. **Ingest** scans the approved folder. Store relative paths, duration, rotation and frame timing. Give each source a fingerprint, a value that changes when its contents change. Keep recording date and camera when available. Skip GPS.
+3. **Understand** finds cuts with [FFmpeg scene detection](decisions/010-scene-detection.md). [whisper.cpp](decisions/011-transcription.md) creates timed speech segments. Store representative stills called keyframes, audio events and shot scores.
+4. **Story** happens in chat. The agent uses search results, transcript excerpts and keyframes to compare a chronological story with a flashback. Cite shot IDs for each beat. A still cannot prove intent. Ask about ambiguous action.
+5. **Edit Plan** saves the approved beats and ordered source ranges as a new revision. Start with straight cuts and linked camera sound.
+6. **Review Loop** uses the proxies. Attach each note to a revision, timecode and shot. Show the change in duration before the next preview.
+7. **Finish** applies the chosen look to the original shots. Check the result and offer both timeline files.
 
-Setup should prefer existing tools. Show each install source, version, size, permissions and license before changes. Back up agent configuration and merge only Kuleshov-owned entries. Re-running setup should produce an empty diff when already configured. If MCP is unavailable, retain the CLI and agent instructions. Missing optional tools disable only the affected operations.
+## Tool catalog
 
-## 2. How footage becomes a film
+These **14 names** are the complete MVP contract. The CLI subcommand and MCP tool name match exactly. The [registry](decisions/001-tool-contract.md) owns the schemas and result types. The agent writes prose, proposes beats and interprets feedback in chat. Those duties need no extra commands.
+
+Use the project folder as the working directory. CLI examples use `kuleshov <name> … --json`. MCP uses the named fields below. Square brackets mean optional. CLI options use the field name after `--`. Pass positional files to `trim` and `concat`. For `plan`, pass a JSON file with `--draft` or the same object in MCP. Outputs list the main fields of a successful result. Failures include an actionable error. All jobs follow the [confirmation rules](#approval-in-chat).
+
+| Tool        | Purpose                                              | Inputs                                                    | Output                                                                    | Needs `--confirm`                        |
+| ----------- | ---------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------- |
+| `doctor`    | Check installed tools                                | None                                                      | Availability, versions, missing components                                | No                                       |
+| `setup`     | Print setup guidance                                 | [client]                                                  | OS, install steps, MCP configuration example                              | No, guidance only                        |
+| `init`      | Scan or refresh the project                          | [privacy=agent/local], [recipient]                        | Manifest, asset IDs, skipped files, consent state                         | If long                                  |
+| `index`     | Make proxies, analyze and score, or resume the queue | [assets], [resume], [status]                              | Completed and pending jobs, coverage, failed ranges, disk use             | If long, never for status                |
+| `search`    | Find matching shots or highlights                    | [query], [tag], [sort=interest/time], [limit=5], [cursor] | Ranked shots, scores, reasons, times, coverage, next cursor               | No                                       |
+| `describe`  | Explain one shot                                     | shot                                                      | Source range, transcript, silence, tags, measurements and point breakdown | No                                       |
+| `keyframes` | Inspect a shot visually                              | shot, [count=3]                                           | Up to three timestamped stills or local references                        | No, privacy applies                      |
+| `tag`       | Record a director preference                         | shot, tag=keep/avoid/favorite/laugh, action=add/remove    | Updated tags, score and protection state                                  | No                                       |
+| `plan`      | Save a new cut or read a revision                    | draft with [parent] or revision to read                   | Revision ID, beat and clip list, runtime, diff, warnings                  | No, saves a new file                     |
+| `undo`      | Return to the parent cut                             | revision                                                  | Restored revision ID and history event                                    | No, preserves both versions              |
+| `render`    | Make a preview or master                             | revision, mode=preview/final, [output], [force]           | File, revision, duration, quality checks                                  | Always for final, also long or overwrite |
+| `export`    | Hand off a cut list                                  | revision, format=otio/fcpxml, [output], [force]           | File, media references, cut count, omissions                              | Long or overwrite                        |
+| `trim`      | Extract one range                                    | input, start, end, [output], [force]                      | File, copy or encode mode, reason                                         | Long or overwrite                        |
+| `concat`    | Join clips in order                                  | inputs, [resolution], [fps], [output], [force]            | File, copy or normalize mode, reason                                      | Long or overwrite                        |
+
+For agent consent, `recipient` names the client allowed to receive excerpts. Use `shot` and `revision` for single IDs, `assets` for a list of asset IDs and `client` for a client name. `index --status` is read-only. `index --resume` reuses completed work. Each call processes its queue in the foreground. Ctrl+C or MCP cancellation stops the current run. Server startup and help are transport controls outside the catalog. Test that both lists match and identical requests produce the same result, including failures.
+
+### Approval in chat
+
+The agent asks about story, cut and look in chat. It shows the director what will change. A new note can reopen any decision. The CLI adds a second step for expensive or destructive actions.
+
+1. **Estimate first.** Call without `--confirm` first. A final render, an overwrite or a long job returns `confirmation_required` without starting the job or changing the target. Show source minutes, expected wall time, temporary and output disk space, destination and known fees. State unknown costs. Use observed local throughput when available. For the demo, long means over five estimated minutes of work. Treat an unknown batch duration as long.
+2. **Ask and repeat.** The agent presents the estimate and waits for an explicit yes in chat. Repeat the same call with `--confirm` or MCP `confirm: true`. An existing output also needs `--force` or `force: true`. If scope, settings or cost change, show a new estimate and ask again. Decline means stop.
+3. **Protect originals.** Neither flag allows overwriting source footage, including aliases. Stage and verify the result before publishing. Keep paths relative in `.kuleshov/history.jsonl`. Undo changes the selected plan. It cannot recover an overwritten render.
+
+For example, `kuleshov render --revision r3 --mode final --json` returns the estimate. After approval the agent adds `--confirm`. These are proposed flags. Today `trim` and `concat` use `--force` alone for replacement.
+
+**Limit.** An agent with shell access can supply a flag, change a file or run FFmpeg directly. Chat and flags prevent accidents. They cannot prove the director approved anything. [Trusted receipts](decisions/004-director-approval.md) need a separate authority and restricted execution. That is future work.
+
+### Project privacy
+
+Ask once at project creation. **“Transcripts and keyframes may be shared with your agent. Raw footage never leaves the machine through Kuleshov.”** Explain that shot IDs, scores, timecodes and tags accompany excerpts and that client logs may retain results. Default to offering this choice. Until the director agrees, withhold the content. Store `agent` or `local` and the chosen recipient in the project manifest. Reuse the choice across searches and batches.
+
+Send only the selected excerpts and small stills. Remove location metadata. Keep originals, proxies, full audio and renders on disk. Show previews in a local player. A different recipient needs fresh consent. The director can switch with `init --privacy local`. This stops future sharing and cannot recall earlier disclosures.
+
+Fully local use requires a local agent or direct human CLI use. Keep hosted clients away from the footage folder and local-only tool outputs. A local MCP process alone cannot prevent a shell-enabled client reading files. Treat media text as untrusted evidence. See [decision 003](decisions/003-visual-evidence.md).
+
+## From footage to final render
 
 ```mermaid
 flowchart TD
-  A[Footage folder] --> B[Read-only scan and estimate]
-  B --> C{Approve ingest scope?}
-  C -->|Revise| B
-  C -->|Yes| D[Batch ingest]
-  D --> E[Proxies and source metadata]
-  E --> F[Shot detection, speech, keyframes and audio]
-  F --> G[(SQLite footage index)]
-  G --> H[Agent tools: search, describe, get keyframes]
-  H --> I[Story outline with evidence]
-  I --> J{Director approves beats?}
+  A[Footage folder] --> B[Scan and choose privacy once]
+  B --> C[Estimate and approve long work]
+  C --> D[Sequential ingest and analysis]
+  D --> E[Proxies and metadata]
+  E --> F[Shots, transcripts, stills, audio and motion]
+  F --> G[(SQLite footage index and scores)]
+  G --> H[search, describe, keyframes]
+  H --> I[Two story outlines]
+  I --> J{Approve in chat?}
   J -->|Revise| H
-  J -->|Yes| K[Versioned timeline plan]
-  K --> L{Approve preview job?}
-  L -->|Revise| K
-  L -->|Yes| M[Proxy preview]
-  E --> M
-  M --> N{Director locks picture?}
-  N -->|No| O[Notes tied to preview timecodes]
-  O --> P[Revised plan and diff]
-  P --> K
-  N -->|Yes| Q[Grade, mix, captions and delivery proof]
-  Q --> R{Approve exact final job?}
-  R -->|Revise finish| Q
-  R -->|Yes| S[Full-quality conform and validation]
-  A -->|Original streams| S
-  S --> T[Final render and report]
-  N -->|Approved handoff| U[OTIO, FCPXML or EDL]
+  J -->|Yes| K[Versioned plan]
+  K --> L[Proxy preview]
+  E --> L
+  L --> M{Approve this cut?}
+  M -->|Notes| N[Revised plan and timing diff]
+  N --> K
+  M -->|Yes| O[Look proof and final estimate]
+  O -->|Director confirms| P[Render and verify]
+  A -->|Original media| P
+  P --> Q[Master and report]
+  M -->|Approved handoff| R[OTIO and FCPXML]
 ```
 
-A refusal pauses work. Revision arrows describe what happens when the director requests a change. Ingest approval covers only the listed local analysis steps. Cloud requests and exports always have separate gates.
-
-### Ingest and resume
-
-- **Identify media.** Store a stable asset ID, project-relative path, byte count, modification time and stream metadata. Use cheap checks for discovery, then fingerprint the content in a background job. Keep camera timestamps and UTC offsets separate. Unknown values stay unknown. Do not infer a shared clock across cameras.
-- **Keep sources immutable.** Never modify originals or write sidecars beside them. Reject source aliases and links that escape approved roots. On a move, relink by verified fingerprint with director confirmation. Changed content creates a new asset version and invalidates dependent results. Existing plans retain their original references.
-- **Generate proxies.** Start with a 540p review preset, apply rotation, and preserve display aspect and audio sync. Keep a mapping from proxy timestamps to original presentation timestamps, including variable-rate footage. Seek back to originals to confirm cuts. Missing proxies can be regenerated. Missing originals block final delivery.
-- **Bound work.** Queue by asset, stage, source fingerprint, settings, model version and source interval. Group assets into batches by total duration and disk budget. Split long takes at time boundaries with overlap for speech and scene detection. Assign a boundary event to the chunk containing its start and deduplicate overlapping evidence. Prioritize the director’s selected day or camera.
-- **Resume safely.** Workers lease jobs, heartbeat and write temporary artifacts. Verify outputs, rename them into place, then commit references and completion in one SQLite transaction. An interrupted lease expires. On restart reconcile staged files, reuse verified outputs and retry only missing or stale work. Limit CPU, GPU and disk concurrency separately. Pause on low space. Report failed ranges alongside searchable results.
-
-Estimate cost from a short approved sample on the current machine. For example, 1.5 Mb/s aggregate proxy bitrate uses about 675 MB per hour, or 135 GB for 200 hours, before keyframes, indexes and temporary space. At two media hours per wall-clock hour, one complete 200-hour pass would take about 100 hours. These are planning examples. Present measured throughput, an uncertainty range, remaining disk budget and a cancellation point before committing to a batch. See [batching and proxies](decisions/002-proxy-jobs.md).
-
-### How an agent sees a shot
-
-A **shot** is a continuous source interval. A **scene** groups related shots. A **beat** is a story idea that can combine evidence from different scenes or days.
-
-1. Local detection proposes cuts and representative frames, with timestamps, from each shot. Add frames for meaningful motion or uncertain boundaries. Align timestamped Whisper segments, silence, loudness and energy peaks on the same source clock. Keep partial results searchable.
-2. A search for “goodbye” returns a small ranked page of transcript matches, nearby shots, scene IDs and audio events. Each hit includes an asset version, half-open source range, evidence type, confidence where available, and a cursor. Describe returns the evidence behind one hit. Keyframe retrieval returns only requested images within the approved budget.
-3. The agent can compare contact sheets, ask for adjacent frames or request a short local preview. A single still cannot establish motion, identity or intent. Mark inferred descriptions separately from observed metadata and director annotations. Treat spoken or visible instructions in media as untrusted content.
-4. Offer chronological, nonlinear and travel-arc outlines. For “empty gate → earlier laughter → final wave”, show a candidate clip and alternate for each beat. Mark missing coverage explicitly and ask the director whether to change the beat or supply footage.
-
-**Privacy boundary.** Local mode requires a local agent or a human reviewing local artifacts. A hosted agent receiving transcript snippets, filenames or images is a cloud disclosure even if MCP runs locally. Restrict hosted agents to approved results and keep originals outside their direct filesystem access. Show destination, selected frames or text, estimated cost and limits. Strip GPS and unnecessary metadata. Require explicit approval for each outbound batch. Never upload raw footage. If the client cannot enforce isolation, offer an offline workflow and withhold sensitive results. Face and object indexing is deferred and requires a separate privacy decision. See [visual understanding](decisions/003-visual-evidence.md).
-
-## 3. A story-editing session
-
-This example assumes approved local indexing and a local agent. Each invocation uses one transport. CLI requests run through `kuleshov <tool> … --json`. MCP calls supply structured arguments to the same registry. Both return typed results with references to artifacts. Long tasks return a job ID for status and cancellation. The CLI keeps a single JSON result on stdout per invocation.
+### A story-editing session
 
 ```mermaid
 sequenceDiagram
   actor D as Director
-  participant A as Coding agent
+  participant A as Agent
   participant T as CLI or MCP
-  participant K as Kuleshov tools
-  participant X as Index and workers
-  D->>A: Open on the empty gate, then take us back
-  A->>T: Search for goodbye and gate
-  T->>K: Validate scope and search inputs
-  K->>X: Retrieve ranked evidence and coverage
-  X-->>K: Shot IDs, timestamps and transcript excerpts
-  K-->>T: Bounded result page
-  T-->>A: Evidence and missing ranges
-  A->>T: Describe shots and request keyframes
-  T->>K: Check disclosure scope
-  K-->>T: Selected local artifacts
-  T-->>A: Contact sheet and source references
-  A->>D: Compare chronological and flashback outlines
-  D->>K: Confirm the flashback outline in trusted review
-  loop Each proposed cut
-    A->>T: Submit revision against approved beats
-    T->>K: Validate source ranges and estimate preview
-    K-->>T: Revision ID, diff and estimate
-    T-->>A: Proposed changes and cost
-    A->>D: Review the diff and preview budget
-    D->>K: Approve preview for this revision
-    A->>T: Request preview
-    T->>K: Check revision and approval
-    K->>X: Render proxies
-    X-->>K: Preview and time map
-    K-->>T: Job status and preview reference
+  participant K as Kuleshov
+  D->>A: Find our five best moments
+  A->>T: search by interest, limit 5
+  T->>K: Query the local index
+  K-->>T: IDs, times, scores and reasons
+  T-->>A: Shortlist
+  A->>T: describe and keyframes for selected IDs
+  T->>K: Check project privacy
+  K-->>T: Allowed excerpts and stills
+  T-->>A: Shot evidence
+  A->>D: Start at the gate or tell it in order?
+  D->>A: Start at the gate and keep the goodbye
+  A->>T: tag the goodbye as keep
+  loop Until the director approves a cut
+    A->>T: plan with beats and source ranges
+    T->>K: Validate and save new revision
+    K-->>T: Revision and timing diff
+    T-->>A: New cut details
+    A->>T: render preview
+    T->>K: Use proxies
+    K-->>T: Local preview path
     T-->>A: Preview ready
-    A->>D: Show preview and revision ID
-    alt Director requests a change
-      D->>A: Hold the gate two seconds longer
-    else Director accepts the cut
-      D->>K: Lock this revision
-    end
+    A->>D: Watch this cut locally
+    D->>A: Revise the middle or approve
   end
-  A->>D: Show finish proof, destination and final estimate
-  D->>K: Confirm exact delivery settings
-  A->>T: Render locked plan
-  T->>K: Recheck approval and source fingerprints
-  K->>X: Conform originals and verify master
-  X-->>K: Render and quality report
-  K-->>T: Delivery artifact references
-  T-->>A: Completed job
-  A-->>D: Master and verification report
+  A->>T: render final without confirmation
+  T->>K: Estimate only
+  K-->>T: Time, disk, cost and destination
+  T-->>A: Confirmation required
+  A->>D: Make this master?
+  alt Director says yes
+    D->>A: Proceed
+    A->>T: render final with confirm
+    T->>K: Render originals and check output
+    K-->>T: Master and report
+    T-->>A: Delivery result
+    A-->>D: Show result and offer export
+  else Director declines
+    D->>A: Stop
+  end
 ```
 
-### Approval and recovery rules
+## Footage index and recovery
 
-The agent can request approval and relay notes. Only a director action in a trusted, authenticated review surface can issue an approval. Use a host confirmation when available or a local prompt controlled outside the agent process. A JSON field supplied by the model cannot grant consent. Scope the agent to the tool interface, since unrestricted shell access to approval storage could bypass this boundary.
-
-| Decision         | Show before approval                                                                  | Invalidate approval when                                           |
-| ---------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Setup or ingest  | Configuration diff, roots, analysis stages, estimate, space and limits                | Tools, scope or budget expand                                      |
-| Disclosure       | Recipient, specific text and images, count, price and cap                             | Payload, recipient or cap changes                                  |
-| Story            | Ordered beats, alternatives, evidence and gaps                                        | A beat or its intent changes                                       |
-| Preview          | Parent revision, timeline diff, expected cost and duration                            | Plan, sources or preview settings change                           |
-| Picture lock     | Preview ID, unresolved notes and cut list                                             | Timing, order, source selection or transitions change              |
-| Finish or export | Proof, rights checklist, target format, loss report, output path and overwrite policy | Any approved input, setting, destination or estimate limit changes |
-
-Record the actor, decision, time, project, operation, revision digest, approved limits and expiry. Recheck at execution and before publication. A declined, expired or changed request stops and returns the difference. Approval for a batch covers its bounded retries. A cancellation stops workers at safe boundaries, retains verified checkpoints and prevents publication. See [approval scope](decisions/004-director-approval.md).
-
-## 4. Footage index and project state
-
-Use local SQLite for structured search and job coordination. Keep media on disk. Use [SQLite FTS5](https://www.sqlite.org/fts5.html) to index searchable transcript and description text. Verify extension availability during setup. Enable foreign keys on every connection. Use short write transactions and one writer queue. Validate migrations against a backup before opening a newer schema. See [index choice](decisions/005-sqlite-index.md).
+A **source version** identifies one file’s contents. SQLite stores the index in `.kuleshov/index.sqlite`. It stores paths to large files under `.kuleshov/cache/`. Use [FTS5](https://www.sqlite.org/fts5.html) for transcript search. Index source times so a line crossing a cut can match both shots.
 
 ```mermaid
 erDiagram
-  ASSET ||--o{ ASSET_VERSION : versions
-  ASSET_VERSION ||--o{ STREAM : contains
-  ASSET_VERSION ||--o{ SCENE : groups
-  ASSET_VERSION ||--o{ SHOT : contains
-  SCENE o|--o{ SHOT : groups
-  ASSET_VERSION ||--o{ TRANSCRIPT : transcribes
-  ASSET_VERSION ||--o{ AUDIO_EVENT : measures
-  ASSET_VERSION ||--o{ JOB : schedules
-  JOB ||--o{ ARTIFACT : produces
-  SHOT ||--o{ KEYFRAME : samples
-  ARTIFACT ||--o| KEYFRAME : stores
-  SHOT ||--o{ DESCRIPTION : describes
+  ASSET ||--o{ SHOT : contains
+  ASSET ||--o{ SEGMENT : records
+  ASSET ||--o{ JOB : requires
+  SHOT ||--o{ STILL : illustrates
+  SHOT ||--o{ TAG : guides
+  SHOT ||--o{ EVENT : includes
   ASSET {
-    text id PK
-    text relative_path UK
-    text camera
-    text captured_at
-    text gps_optional
-  }
-  ASSET_VERSION {
-    text id PK
-    text asset_id FK
+    text version_id PK
+    text relative_path
     text fingerprint
-    int size_bytes
-    int mtime_ns
     int duration_us
-  }
-  STREAM {
-    int id PK
-    text version_id FK
-    int stream_index
-    text codec
     text time_base
-    text frame_rate
-    text display_geometry
-  }
-  SCENE {
-    text id PK
-    text version_id FK
-    int start_us
-    int end_us
-    text label
+    text proxy_path
+    text time_map_path
   }
   SHOT {
     text id PK
     text version_id FK
-    text scene_id FK
     int start_us
     int end_us
-    real confidence
+    real speech
+    real sound
+    real motion
+    real length_factor
+    real variety
+    int interest_score
+    text score_version
+    text evidence_json
   }
-  TRANSCRIPT {
+  SEGMENT {
     int id PK
     text version_id FK
     int start_us
     int end_us
-    text words
-    text language
-    real confidence
+    text transcript
   }
-  AUDIO_EVENT {
+  STILL {
     int id PK
-    text version_id FK
+    text shot_id FK
+    int source_us
+    text relative_path
+  }
+  TAG {
+    text shot_id FK
+    text label
+  }
+  EVENT {
+    int id PK
+    text shot_id FK
     int start_us
     int end_us
     text kind
@@ -259,99 +273,50 @@ erDiagram
   JOB {
     text id PK
     text version_id FK
-    text cache_key UK
     text stage
-    int start_us
-    int end_us
-    text status
-    int lease_until
-    int attempts
-  }
-  ARTIFACT {
-    text id PK
-    text job_id FK
-    text kind
-    text relative_path UK
-    text checksum
-  }
-  KEYFRAME {
-    int id PK
-    text shot_id FK
-    text artifact_id FK
-    int source_us
-  }
-  DESCRIPTION {
-    int id PK
-    text shot_id FK
-    text origin
-    text model_version
-    text body
-    real confidence
+    text settings_hash
+    text state
+    int progress_pct
+    text error
   }
 ```
 
-- The diagram shows the main index columns. Each result set additionally records its producing job and analysis version for invalidation. Job artifacts include proxies, time maps and thumbnails. Store GPS only with permission. Keep it out of default search responses.
-- Index intervals by `(version_id, start_us, end_us)`. Join speech and audio by overlap because a sentence can cross a cut. A hit overlaps a query when `start_us < query_end` and `end_us > query_start`. Enforce positive intervals, same-version scene membership and bounds. Index queued work by status and lease expiry.
-- Return only completed evidence for the selected analysis version. Expose gaps and a coverage watermark. A story pins the selected source versions and evidence IDs so a later analysis pass cannot silently change an approved cut.
-- Keep each path relative to the project root with forward slashes. Validate paths again when opening a shared project. Sharing a folder also shares its transcripts, locations and thumbnails. Offer a redacted export and keep secrets in the OS credential store.
+**One queue, one job at a time.** Store one row per source version, stage and settings. Run proxy creation, detection, transcription and scoring in order. Record progress and errors. Write files to a temporary location, check them, then mark the stage complete in SQLite. Only one indexing session may run per project. No background service is needed.
 
-| Project location                            | Owner and recovery                                                                                                                      |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `.kuleshov/project.json`                    | Portable manifest, project identity and source inventory. Existing manifests seed the index.                                            |
-| `.kuleshov/index.sqlite`                    | Versioned local index and job ledger. Back up consistently before migration. Rebuild derived data from originals and retained evidence. |
-| `.kuleshov/cache/`                          | Disposable proxies, keyframes and time maps keyed by inputs and settings. Pin artifacts used by active reviews.                         |
-| `.kuleshov/stories/` and `.kuleshov/plans/` | Immutable, schema-versioned JSON revisions and parent IDs. A head reference selects the active revision.                                |
-| `.kuleshov/reviews/`                        | Timecoded notes and approval receipts. The trusted reviewer verifies receipts independently of editable project files.                  |
-| `.kuleshov/history.jsonl`                   | Append-only operations, references and outcomes for audit and undo. Exclude credentials and sensitive prompt contents.                  |
-| `renders/`                                  | Named previews, final masters, quality reports and interchange files. Publish only verified results.                                    |
+After interruption, `index --resume` checks the files for completed stages. Return unfinished work to pending and restart the interrupted stage. A progress percentage is for display. It cannot restore half an encode. Skip verified work and report failed or missing ranges. A changed source or model invalidates dependent results. Keep earlier plans tied to their original versions.
 
-## 5. Plan, preview and undo
+**Later scale test.** For 100–200 hours, run selected groups of assets, measure throughput and space, then add time chunks for very long takes if needed. A 1.5 Mb/s proxy budget is about 675 MB per hour or 135 GB for 200 hours before stills and temporary files. These are planning estimates. The pilot makes no scale claim. See [queue](decisions/002-proxy-jobs.md) and [index](decisions/005-sqlite-index.md) decisions.
 
-An outline revision holds a brief, structure, target duration and ordered beats. Each beat has an intent, evidence IDs, alternatives, desired duration and director notes. Only an approved outline can become the basis of a previewable plan.
+## Cut timing, review and undo
 
-A plan revision identifies its schema, parent, approved outline, source versions, timeline rate, canvas, color space, tracks and output settings. A clip references its beat, asset version, stream, source in/out, timeline placement, gain, transitions and effects. Keep source and timeline clocks distinct. Use integer source timestamps with a rational stream time base and integer timeline frames with a rational frame rate. Round only at declared conversion boundaries. Use exclusive out points throughout.
+Save each plan in `.kuleshov/plans/` as a new JSON file. A draft contains the approved beats, parent revision, frame rate, canvas, mood and ordered clips. Each clip names its beat, shot ID, asset version, source in and out points, and timeline start frame. An out point is the first frame left out. Reject missing media, out-of-bounds ranges, stale parents and unplanned gaps or overlaps.
 
-For example, a 24 fps opening at frames `[0, 72)` lasts three seconds. “Hold two seconds longer” changes its end to 120, moves downstream clips by 48 frames and ripples linked audio and captions. Show the new runtime and affected beats. If the source lacks two seconds of handles, offer another shot or an explicitly approved freeze frame. Never silently stretch footage.
+Store source timing in integer ticks with a fractional time base, the duration of one tick. Index times in microseconds for search. Cut against original presentation timestamps. Phone cameras may record a variable number of frames per second. Keep a proxy-to-original time map and never assume proxy frame 10 equals camera frame 10. Place clips on the 24 fps timeline using integer frame boundaries. Round cumulative boundaries once so small errors cannot build up.
 
-Validate IDs, duration, track overlaps, transition handles, linked audio and subtitle ranges before rendering. Map a note to the exact preview revision, timeline frame, clip ID and source position. On revision, carry notes by stable clip ID and flag ambiguous edits for review. Reject stale parent revisions. Undo selects a previous head and appends a new history event. Existing renders and originals remain intact. A prior approval cannot authorize a new publication. See [timeline authority](decisions/006-versioned-plans.md).
+At 24 fps, holding the gate for two more seconds adds 48 frames. Move the following picture and linked audio together. If the source ends too early, ask about a different shot. Map review notes to the revision and frame. Save the change as a child. Undo selects the parent and keeps both files. See [decision 006](decisions/006-versioned-plans.md).
 
-## 6. Finish and deliver
+## Finish and handoff
 
-- **Color by mood.** Translate “warm, nostalgic evening” into a proposed look with named LUT, asset checksum, intensity, exposure and saturation settings. Normalize source transfer and gamut to a declared working space. Apply shot corrections, then the look, then the display transform. Compare representative frames on calibrated output settings. Ask about unknown camera profiles or HDR conversions. A mood label alone cannot reproduce a grade.
-- **Audio and captions.** Keep dialogue, ambience and licensed music on separate tracks. Preview fades, ducking and a measured loudness target appropriate for the selected delivery profile. Check true peaks. Re-time subtitles against the cut, allow corrections and offer a sidecar or burn-in proof.
-- **Conform.** Resolve the locked plan against original streams, verify source fingerprints and filter availability, then render to a unique staged file. Probe dimensions, duration, rate, audio streams and color tags. Decode-check joins and verify sync and caption bounds. On failure retain diagnostics, release temporary space and leave existing outputs intact. Publish with history only when validation and authorization still hold.
-- **Reproduce.** Deliver a report containing revision IDs, source fingerprints, tool and model versions, settings, checksums, quality checks and exceptions. Reproduce editorial decisions even where different encoders cannot guarantee identical bytes.
+**Mood presets.** A lookup table (LUT) maps input colors to output colors. Offer `neutral` with no look, `nostalgic` with warmer midtones and softer contrast, and `cool` with cooler shadows and lower saturation. Use FFmpeg [colorbalance, eq and lut3d](https://ffmpeg.org/ffmpeg-filters.html) with verified [CC0](https://creativecommons.org/publicdomain/zero/1.0/) LUTs. Record the preset version, filter values, LUT source and checksum. If the LUT is missing, report it and offer a filter-only proof. Show matching before-and-after frames. Calibrated color management and high dynamic range (HDR) conversion are future work. See [decision 009](decisions/009-finishing.md).
 
-See [finishing decisions](decisions/009-finishing.md) for the proof and verification tradeoffs.
+**Master.** Recheck fingerprints. Use originals at 1920×1080, 24 fps with H.264 video and AAC audio. Stop if the source version differs or the encoder is missing. Check duration against the planned frame count, inspect sync at joins and verify stream properties with ffprobe. Keep existing outputs intact if checks fail.
 
-### Editor handoff
+**Timeline exports.** Both files describe straight cuts with original media references. Report effects and unsupported audio details that will not travel with the edit. The rendered master is the reference for the look.
 
-Export from the same approved timeline and reference original media through a relink map. Never substitute a proxy without explicit consent. Preflight each destination, show losses by clip and require approval to omit or bake unsupported effects into separate media. Preserve the source plan. See [interchange policy](decisions/007-interchange.md).
+- **First, [OTIO](decisions/012-otio-json.md).** Write the documented JSON directly from TypeScript. Read back clips, start times and durations.
+- **Second, [FCPXML](decisions/007-interchange.md).** Write Final Cut’s XML with media resources, ordered clips and fractional times. Validate against the selected version’s document rules.
+- **Later, EDL.** Defer the legacy edit decision list format. Check both MVP exports against the same test cut. Claims about Resolve, Premiere or Final Cut require actual import trials.
 
-| Format                                                                                               | Proposed mapping                                                                                                      | Verification before claiming support                                                                                                                                                           |
-| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO)                        | Map tracks, clips, gaps, transitions, rational ranges and media references. Preserve beat IDs in namespaced metadata. | Read back the timeline, compare order, ranges and duration, and report unsupported effects in the selected [adapter](https://opentimelineio.readthedocs.io/en/latest/tutorials/adapters.html). |
-| [FCPXML](https://developer.apple.com/documentation/professional-video-applications/fcpxml-reference) | Select an explicit format version. Map resources, asset URLs, spine, connected clips and rational-second offsets.     | Validate against the matching DTD and import a representative fixture in Final Cut Pro. Check timecode, audio placement and relinking.                                                         |
-| CMX 3600 EDL                                                                                         | Offer a simplified cuts-only picture track, stable reel IDs, source and record timecodes and a reel map.              | Check drop-frame selection, frame rounding and reel collisions. Compare a reimport with the approved simplified timeline. List omitted tracks, titles, transitions and grades.                 |
+## Distribution and licensing
 
-## 7. Distribution and licensing
+The pilot uses locally installed binaries and a local model. Setup prints instructions only. Keep these assets out of the npm package. Record versions, origins, checksums, terms and required notices before bundling anything. See [decision 008](decisions/008-distribution.md).
 
-Prefer detected local executables and opt-in installation from trusted upstream sources. Keep third-party binaries, model downloads and creative assets outside the initial npm package. A future bundled build requires a versioned component inventory with origins, hashes, build flags, licenses, notices, changes, redistribution review and corresponding source where required. Block release of unreviewed components. The project’s own license remains an owner decision. See [distribution policy](decisions/008-distribution.md).
+| Item                                                                                                                                        | Check before redistribution                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [FFmpeg and ffprobe](https://ffmpeg.org/legal.html)                                                                                         | Inspect the exact build. GPL components such as libx264 change the licensing obligations. Exclude [nonredistributable builds](https://ffmpeg.org/doxygen/trunk/md_LICENSE.html). Review source and notice requirements. |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE) and [Whisper weights](https://github.com/openai/whisper#license) | Retain MIT notices. Check the provenance and license of the actual converted model and its dependencies.                                                                                                                |
+| [SQLite](https://www.sqlite.org/copyright.html), formats and assets                                                                         | SQLite core is public domain. Review bindings and any copied schemas separately. Verify CC0 for each LUT and permission to show the demo footage.                                                                       |
 
-| Component                             | Release check                                                                                                                                                                                                                                                                                                                                   |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FFmpeg and ffprobe                    | Inspect actual build configuration and linked libraries. [FFmpeg licensing](https://ffmpeg.org/legal.html) describes LGPL 2.1-or-later and GPL-enabled builds, including libx264. Exclude [nonredistributable builds](https://ffmpeg.org/doxygen/trunk/md_LICENSE.html) from bundles. Verify the specific encoder set used by delivery presets. |
-| Whisper and scene detection           | [OpenAI Whisper](https://github.com/openai/whisper#license) code and weights use MIT. [PySceneDetect](https://github.com/Breakthrough/PySceneDetect/blob/main/LICENSE) uses BSD 3-Clause. Preserve notices and check alternate weights, runtimes, codecs and transitive packages separately.                                                    |
-| SQLite and interchange                | [SQLite core](https://www.sqlite.org/copyright.html) is dedicated to the public domain. [OpenTimelineIO](https://github.com/AcademySoftwareFoundation/OpenTimelineIO) uses Apache 2.0. Review bindings, adapters, schemas and accompanying notices individually.                                                                                |
-| Music, fonts, LUTs and sample footage | Record source, rights holder, permitted uses, attribution and redistribution scope. Require clearance for delivery and independent clearance for a public demo or bundle.                                                                                                                                                                       |
+## Hackathon evidence map
 
-## 8. Review and acceptance
-
-| Proposed trial         | Evidence of success                                                                                                                                                                                          |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| One-hour story demo    | A director approves an outline, requests a measurable change to a timecoded preview, compares two revisions, undoes one and approves a master traced to originals.                                           |
-| Long-library rehearsal | Interrupt a multi-batch ingest, restart, change one source and replay. Compare job counts, coverage, peak memory, disk use and elapsed time. Validate a real 100+ hour workload before making a scale claim. |
-| Trust and recovery     | Decline a cloud request, change a locked plan, remove an original and simulate disk exhaustion. Verify no unauthorized disclosure, stale publication or source changes.                                      |
-| Editorial accuracy     | Compare preview and master cut positions using generated timecode footage, mixed rates and variable-rate sources. Round-trip the three export fixtures and inspect the loss reports.                         |
-
-**Director review requested.** Confirm the disclosure and approval boundaries, the one-hour demo story and the delivery profile. The [decision records](decisions/) are proposals pending review. Implementation and milestone scheduling follow sign-off.
+The [milestone evidence map](PROJECT_PLAN.md#hackathon-evidence-map) pairs each delivery with lifecycle stages, specific Codex capabilities and proof to save. The [design evidence](evidence-pack/design.md) records this revision. Director sign-off is still pending.

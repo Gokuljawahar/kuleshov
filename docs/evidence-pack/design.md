@@ -1,29 +1,33 @@
 # Design
 
-**21 December 2026 · Proposed for director review**
+**21 December 2026 · Revised after director feedback · Awaiting review**
 
-## Task and outcome
+## What changed
 
-Design the path from a folder of original footage to an approved story, preview, master and editor handoff. The [architecture](../ARCHITECTURE.md) separates the current CLI from proposed capabilities. Its four diagrams cover component responsibilities, media flow, the director and agent session, and the SQLite footage index.
+The first design described a long-term editing product. The director asked what could be shown by 10 January and how the agent would identify an interesting moment. The [revised architecture](../ARCHITECTURE.md) starts with a one-hour editing trial and distinguishes live features, manual setup and future work.
 
-## How Codex contributed
-
-Codex inspected the existing TypeScript registry, project context, history and FFmpeg execution path. It used those boundaries to propose shared CLI and MCP access, checked licensing and format details against the primary references linked in the design, and rendered each Mermaid block in a local headless browser. The [effort log](model-effort-log.md) records the model, reasoning effort and rationale.
+- A worked [interest score](../ARCHITECTURE.md#interest-scoring) and two editing requests show why a clip gets suggested and how a director protects a quiet moment.
+- The [tool catalog](../ARCHITECTURE.md#tool-catalog) fixes 14 names across CLI and MCP. The proposal uses chat approval, explicit confirmation, one project consent and a sequential queue.
+- The [daily schedule](../PROJECT_PLAN.md#daily-schedule) assigns six director checks. The [evidence map](../PROJECT_PLAN.md#hackathon-evidence-map) links those milestones to provisional lifecycle stages, planned Codex capabilities and all 100 rubric marks.
 
 ## Decisions awaiting review
 
-| Decision                                                         | Review question                                              |
-| ---------------------------------------------------------------- | ------------------------------------------------------------ |
-| [001 · Tool contract](../decisions/001-tool-contract.md)         | Can the supported agents share one execution path?           |
-| [002 · Proxy jobs](../decisions/002-proxy-jobs.md)               | How should a long ingest resume after interruption?          |
-| [003 · Visual evidence](../decisions/003-visual-evidence.md)     | Which frames and text may leave the machine?                 |
-| [004 · Director approval](../decisions/004-director-approval.md) | Which changes require fresh approval?                        |
-| [005 · SQLite index](../decisions/005-sqlite-index.md)           | What can be rebuilt without losing editorial work?           |
-| [006 · Versioned plans](../decisions/006-versioned-plans.md)     | Can a note be traced to an exact cut and undone?             |
-| [007 · Interchange](../decisions/007-interchange.md)             | What information can each handoff preserve?                  |
-| [008 · Distribution](../decisions/008-distribution.md)           | Which dependencies can be distributed or installed?          |
-| [009 · Finishing](../decisions/009-finishing.md)                 | How does an approved mood become a repeatable grade and mix? |
+- [001 · Share one catalog across CLI and MCP](../decisions/001-tool-contract.md)
+- [002 · Resume one local queue at stage boundaries](../decisions/002-proxy-jobs.md)
+- [003 · Ask once per project about agent access](../decisions/003-visual-evidence.md)
+- [004 · Ask in chat and confirm costly actions](../decisions/004-director-approval.md)
+- [005 · Store searchable evidence beside the project](../decisions/005-sqlite-index.md)
+- [006 · Preserve each approved cut](../decisions/006-versioned-plans.md)
+- [007 · Make FCPXML the second export and defer EDL](../decisions/007-interchange.md)
+- [008 · Keep the demo installation manual](../decisions/008-distribution.md)
+- [009 · Offer three reviewable mood presets](../decisions/009-finishing.md)
+- [010 · Find shot boundaries with FFmpeg](../decisions/010-scene-detection.md)
+- [011 · Run whisper.cpp as a local executable](../decisions/011-transcription.md)
+- [012 · Write OpenTimelineIO JSON directly in TypeScript](../decisions/012-otio-json.md)
+- [013 · Explain why each shot made the shortlist](../decisions/013-interest.md)
 
-## Verification and limits
+## Codex use and verification
 
-Mermaid 11 rendered two flowcharts, a sequence diagram and an entity relationship diagram to nonempty SVGs in headless Edge. The design changes are confined to documentation. The one-hour conversation, 100+ hour workload, export round trips and approval enforcement remain proposed acceptance trials. No runtime performance or editor compatibility results are claimed.
+Codex applied `AGENTS.md` and the `typescript-quality` skill to review the existing CLI and trim the design. It checked runtime and format details against the primary references linked in the decisions. The [effort log](model-effort-log.md) records the session model and reasoning effort.
+
+Documentation checks cover four Mermaid renders, local links, a complete 19-day schedule, tool names, scoring examples and the decision inventory. Runtime tests, cloud tasks, MCP parity, one-hour performance and editor import trials have not been performed for this design revision. The project plan describes future evidence to collect.

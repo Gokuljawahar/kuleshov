@@ -1,15 +1,15 @@
-# 005 · Keep a project-local SQLite footage index
+# 005 · Store searchable evidence beside the project
 
-**Status** — Proposed for director review, 21 December 2026.
+**Status** — Proposed for the January demo, 21 December 2026.
 
 ## Context
 
-Queries need to combine text, scene boundaries, overlapping time ranges, media versions and job status. Scanning a growing manifest on every request would repeat work.
+A sentence can span several shots. A plain file list cannot tell the director which images and sound coincide.
 
 ## Decision
 
-Use SQLite with foreign keys, interval indexes, FTS5 and serialized writes. Store artifact references in the database and large media files in a disposable cache. Keep authored revisions and review records separate from rebuildable analysis.
+Use one local SQLite database with foreign keys, indexed time ranges and [FTS5](https://www.sqlite.org/fts5.html) for text. Join speech to shots by time overlap. Keep tags, signal values, scoring version and queue state in the database. Store media as relative file references. Save plans separately.
 
 ## Consequences and verification
 
-Verify FTS5 availability and back up before schema upgrades. Test range queries across cuts, recovery after a failed write and index rebuilds that preserve the original editorial references. Shared multi-writer network storage is outside the pilot.
+Check that a sentence crossing a cut matches both shots. Preserve director tags during analysis retries. Test incomplete coverage and a moved folder. Leave shared network editing for later.

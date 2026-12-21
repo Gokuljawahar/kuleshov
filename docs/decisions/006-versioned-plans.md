@@ -1,15 +1,15 @@
-# 006 · Use immutable story and timeline revisions
+# 006 · Preserve each approved cut
 
-**Status** — Proposed for director review, 21 December 2026.
+**Status** — Proposed for the January demo, 21 December 2026.
 
 ## Context
 
-The director must be able to compare cuts, request a precise change and recover an earlier decision. Repeatedly editing rendered video would lose provenance and compound encoding losses.
+A note about a particular pause must remain meaningful after the next edit.
 
 ## Decision
 
-Store schema-versioned JSON revisions and parent IDs. Link each timeline clip to a beat, source version and half-open time range. Use rational time bases. Preview and final rendering consume the same plan with distinct media resolution policies. Undo moves the active head and records the event.
+Save a new JSON revision with a parent ID, approved beats, ordered clips, source versions and look settings. Use original timestamps for source cuts and integer frames for the timeline. Keep the out point exclusive. Undo selects a parent and records the event.
 
 ## Consequences and verification
 
-Reject stale edits, flag orphaned notes and invalidate affected approvals. Test a two-second ripple edit, linked captions, undo and final frame alignment against variable-rate footage.
+Check a 48-frame extension, linked camera sound, revision comparison and undo. Reject stale parents. Compare a variable-rate phone clip with its proxy at the same presentation times. Undo cannot recover an overwritten master.

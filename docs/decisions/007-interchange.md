@@ -1,15 +1,15 @@
-# 007 · Export from the approved plan with a loss report
+# 007 · Make FCPXML the second export and defer EDL
 
-**Status** — Proposed for director review, 21 December 2026.
+**Status** — Proposed for the January demo, 21 December 2026.
 
 ## Context
 
-Editors may need a timeline in another application. The interchange formats differ in how they represent tracks, effects, rates and media references.
+The demo needs a handoff an editor can inspect. Every additional format creates another timing and compatibility test.
 
 ## Decision
 
-Use an adapter per target. Start with OpenTimelineIO for structured timelines, a versioned FCPXML mapping for Final Cut Pro and a cuts-only CMX 3600 EDL profile. Export source references and a relink map. List losses and require explicit consent to bake or omit unsupported features.
+After [OTIO](012-otio-json.md), write a straight-cut [FCPXML](https://developer.apple.com/documentation/professional-video-applications/fcpxml-reference) file from the same plan. Pin one supported XML version in the fixture. Map original media resources, ordered clips and fractional-second offsets. Defer CMX 3600 EDL.
 
 ## Consequences and verification
 
-Each profile needs its own fixtures, read-back checks and editor import trials. A successful file write alone does not establish compatibility. Keep the approved plan authoritative.
+Validate against the chosen document type definition. Compare source ranges and duration with the OTIO fixture. Report omitted grades and unsupported audio features. Defer application-specific import claims until tested in each target editor.

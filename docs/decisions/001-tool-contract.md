@@ -1,15 +1,15 @@
-# 001 · Share the registry between CLI and MCP
+# 001 · Share one catalog across CLI and MCP
 
-**Status** — Proposed for director review, 21 December 2026.
+**Status** — Proposed for the January demo, 21 December 2026.
 
 ## Context
 
-The existing tools validate typed input and operate on an explicit project context. A second implementation for each agent would make the same edit behave differently across clients.
+The same cut should behave consistently whether an agent uses the terminal or a connected tool.
 
 ## Decision
 
-Keep ToolRegistry as the entry point. CLI and local MCP adapters translate requests and results. Both invoke the same authorization checks, tool classes and media engine. Setup detects capabilities, presents reversible configuration changes and leaves CLI access available when MCP is missing.
+The [14-tool catalog](../ARCHITECTURE.md#tool-catalog) is the complete January interface. Register each tool once. The CLI and local MCP server translate arguments, validate the same schema and use the same project context. Agent instructions describe the workflow.
 
 ## Consequences and verification
 
-Transport-specific progress and cancellation need adapter tests. Run the same valid and invalid fixtures through both adapters and compare results, side effects and errors.
+Compare discovery, success, failure and confirmation responses for every name. Setup only prints guidance. Codex is the demo client. Test other agent clients after the deadline.

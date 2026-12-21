@@ -1,15 +1,15 @@
-# 002 · Process footage in resumable batches
+# 002 · Resume one local queue at stage boundaries
 
-**Status** — Proposed for director review, 21 December 2026.
+**Status** — Proposed for the January demo, 21 December 2026.
 
 ## Context
 
-A full-library scan or transcode can outlive a chat session. A failed job halfway through a 200-hour project must preserve useful work.
+An hour of analysis can outlast a chat session. Losing completed work makes the first edit expensive to repeat.
 
 ## Decision
 
-Use leased local jobs keyed by source version, interval, stage, settings and tool version. Generate smaller proxies with timestamp maps. Keep verified artifacts and checkpoint each bounded chunk. Final renders always resolve originals.
+Run one foreground queue per project. Store each file’s stages, settings, progress and result in SQLite. Verify files before marking a stage complete. Generate 540p proxies with a map to the original timestamps. Keep the final render tied to originals.
 
 ## Consequences and verification
 
-The cache needs disk quotas and reconciliation after interruption. Test cancellation, stale leases, changed input, insufficient space and boundary deduplication. Measure throughput on the one-hour pilot before estimating a larger run.
+Stop midway through file two. Resume with `index --resume`. File one should be reused. Only the unfinished stage restarts. A changed fingerprint invalidates dependent work. Defer parallel scheduling and long-take chunking until measured on larger projects.

@@ -1,15 +1,15 @@
-# 008 · Prefer external installations and review every bundle
+# 008 · Keep the demo installation manual
 
-**Status** — Proposed for director review, 21 December 2026.
+**Status** — Proposed for the January demo, 21 December 2026.
 
 ## Context
 
-Operating systems, FFmpeg build options, model weights and third-party assets carry different installation and redistribution requirements.
+Installing encoders and models automatically adds operating-system and licensing work to a short build.
 
 ## Decision
 
-Detect existing capabilities first. Offer specific upstream installs with permission and a rollback plan. Initially distribute the CLI without media binaries or weights. Require an inventory, license review, notices and applicable source materials before bundling. See the [licensing checks](../ARCHITECTURE.md#7-distribution-and-licensing).
+Use installed executables and a local model. Setup prints version checks, missing steps and a configuration example. No downloads or machine changes. Follow the [licensing checklist](../ARCHITECTURE.md#distribution-and-licensing) before proposing a bundle.
 
 ## Consequences and verification
 
-Setup must test actual encoders and report missing capabilities. Verify a clean install, a repeated run and rollback on each supported OS. Review new component versions and public demo assets before release.
+Rehearse setup on the demo machine. Check a missing encoder, unavailable model and missing LUT. Record sources and notices. OS-wide installation, dependency bundling and npm publication remain future work.
