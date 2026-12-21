@@ -27,4 +27,4 @@ Use short, imperative commit subjects such as `Add input validation`. Keep commi
 
 ## Agent Startup and Evidence
 
-Read this guide and the project plan at session start. Every task must be logged in `docs/evidence-pack/model-effort-log.md` with its date, workshop stage, exact model, reasoning effort, rationale, and verification evidence. Mark unavailable metadata as unknown. Add stage outcomes to the matching Evidence Pack file once the official names are supplied. Workshop-specific startup steps are pending the workshop notes.
+Read this guide and the project plan at session start. Every task must be logged in `docs/evidence-pack/model-effort-log.md` with its date, workshop stage, exact model, reasoning effort, rationale, and verification evidence. Obtain the model and reasoning effort from Codex `/status` or the current session's turn metadata before logging a task. Add stage outcomes to the matching Evidence Pack file once the official names are supplied. Workshop-specific startup steps are pending the workshop notes.
