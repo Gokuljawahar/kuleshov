@@ -53,14 +53,67 @@ export function canCopyToOutput(info: EditMediaInfo, output: string): boolean {
   const extension = extname(output).toLowerCase();
   const video = info.video.codec_name;
   const audio = info.audio?.codec_name;
-  if (extension === ".mkv") return !info.audio || Boolean(audio);
+  if (extension === ".mkv") {
+    return (
+      [
+        "h264",
+        "hevc",
+        "mpeg4",
+        "mpeg1video",
+        "mpeg2video",
+        "av1",
+        "vp8",
+        "vp9",
+        "mjpeg",
+        "prores",
+        "ffv1",
+        "theora",
+        "vc1",
+        "wmv3",
+      ].includes(video) &&
+      (!info.audio ||
+        [
+          "aac",
+          "mp3",
+          "mp2",
+          "opus",
+          "vorbis",
+          "flac",
+          "alac",
+          "ac3",
+          "eac3",
+          "dts",
+          "pcm_s16le",
+          "pcm_s24le",
+          "pcm_s32le",
+          "pcm_f32le",
+          "pcm_f64le",
+        ].includes(audio ?? ""))
+    );
+  }
   if (extension === ".webm") {
     return (
       ["vp8", "vp9", "av1"].includes(video) &&
       (!info.audio || ["opus", "vorbis"].includes(audio ?? ""))
     );
   }
-  if ([".mp4", ".mov", ".m4v"].includes(extension)) {
+  if (extension === ".mov") {
+    return (
+      ["h264", "hevc", "mpeg4", "mjpeg", "prores"].includes(video) &&
+      (!info.audio ||
+        [
+          "aac",
+          "mp3",
+          "alac",
+          "ac3",
+          "eac3",
+          "pcm_s16le",
+          "pcm_s24le",
+          "pcm_s32le",
+        ].includes(audio ?? ""))
+    );
+  }
+  if ([".mp4", ".m4v"].includes(extension)) {
     return (
       ["h264", "hevc", "mpeg4", "av1", "mjpeg", "vp9"].includes(video) &&
       (!info.audio ||
