@@ -1,5 +1,10 @@
 import { resolve } from "node:path";
-import { FileProbeError, type VideoMetadata } from "../media/media-engine.js";
+import {
+  FileProbeError,
+  throwIfMediaCancelled,
+  type MediaExecutionOptions,
+  type VideoMetadata,
+} from "../media/media-engine.js";
 import { installHint, isMissingExecutable, runExecutable } from "./process.js";
 
 export { FileProbeError, type VideoMetadata } from "../media/media-engine.js";
@@ -48,23 +53,31 @@ export function parseProbeOutput(output: string): VideoMetadata {
   };
 }
 
-export async function probeVideo(filename: string): Promise<VideoMetadata> {
+export async function probeVideo(
+  filename: string,
+  ...options: [options?: MediaExecutionOptions]
+): Promise<VideoMetadata> {
   const absolutePath = resolve(filename);
   try {
-    const output = await runExecutable("ffprobe", [
-      "-v",
-      "error",
-      "-select_streams",
-      "v:0",
-      "-show_entries",
-      "format=duration:stream=duration,width,height,codec_name",
-      "-of",
-      "json",
-      "-i",
-      absolutePath,
-    ]);
+    const output = await runExecutable(
+      "ffprobe",
+      [
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "format=duration:stream=duration,width,height,codec_name",
+        "-of",
+        "json",
+        "-i",
+        absolutePath,
+      ],
+      ...options,
+    );
     return parseProbeOutput(output);
   } catch (error) {
+    throwIfMediaCancelled(options[0]?.signal);
     if (error instanceof FileProbeError) throw error;
     if (isMissingExecutable(error))
       throw new Error(`ffprobe is missing. ${installHint}`, { cause: error });

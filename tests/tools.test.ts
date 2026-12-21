@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createToolRegistry } from "../src/commands/register-tools.js";
 import {
   FileProbeError,
+  MediaCancelledError,
   type MediaEngine,
   type VideoMetadata,
 } from "../src/media/media-engine.js";
@@ -187,6 +188,29 @@ describe("registered tools using an injected media engine", () => {
     });
     expect(context.manifest).toBe(loadedManifest);
     expect(await readFile(context.projectFile, "utf8")).toBe(manifest);
+  });
+
+  it("forwards cancellation to probes and preserves the previous manifest", async () => {
+    await writeFile(join(directory, "clip.mp4"), "");
+    const registry = createToolRegistry(engine);
+    const tool = registry.get("init");
+    const initial = await loadProjectContext(directory);
+    await expect(tool.run({}, initial)).resolves.toMatchObject({ ok: true });
+    const original = await readFile(initial.projectFile, "utf8");
+    const controller = new AbortController();
+    const context = await loadProjectContext(directory, {
+      signal: controller.signal,
+    });
+    engine.probeVideo.mockImplementationOnce(async (_filename, options) => {
+      expect(options?.signal).toBe(controller.signal);
+      controller.abort();
+      throw new MediaCancelledError(controller.signal.reason);
+    });
+    await expect(tool.run({}, context)).resolves.toEqual({
+      ok: false,
+      error: "Media operation cancelled.",
+    });
+    expect(await readFile(context.projectFile, "utf8")).toBe(original);
   });
 
   it("rejects unknown input fields to both existing tools", async () => {

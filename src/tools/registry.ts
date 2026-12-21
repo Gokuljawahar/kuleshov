@@ -11,7 +11,7 @@ interface CliPresentation<Result extends ToolResult> {
   json?(result: Result): unknown;
 }
 
-interface CliExecution {
+export interface CliExecution {
   exitCode: 0 | 1;
   lines: OutputLine[];
 }

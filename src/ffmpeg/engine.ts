@@ -1,8 +1,10 @@
-import type {
-  ComponentStatus,
-  EngineAvailability,
-  MediaEngine,
-  VideoMetadata,
+import {
+  throwIfMediaCancelled,
+  type ComponentStatus,
+  type EngineAvailability,
+  type MediaEngine,
+  type MediaExecutionOptions,
+  type VideoMetadata,
 } from "../media/media-engine.js";
 import { probeVideo } from "./probe.js";
 import { installHint, isMissingExecutable, runExecutable } from "./process.js";
@@ -11,15 +13,18 @@ type FfmpegComponents = { ffmpeg: ComponentStatus; ffprobe: ComponentStatus };
 
 async function checkExecutable(
   executable: "ffmpeg" | "ffprobe",
+  options?: MediaExecutionOptions,
 ): Promise<ComponentStatus> {
   try {
     const output = await runExecutable(executable, ["-version"], {
+      ...options,
       timeoutMs: 30_000,
     });
     const version = output.trim().split(/\r?\n/)[0];
     if (!version) throw new Error("No version information returned.");
     return { available: true, version };
   } catch (error) {
+    throwIfMediaCancelled(options?.signal);
     return {
       available: false,
       error: isMissingExecutable(error)
@@ -31,10 +36,13 @@ async function checkExecutable(
 
 // Adapter pattern: expose FFmpeg operations through the engine-independent interface.
 export class FfmpegEngine implements MediaEngine {
-  async checkAvailability(): Promise<EngineAvailability<FfmpegComponents>> {
+  async checkAvailability(
+    options?: MediaExecutionOptions,
+  ): Promise<EngineAvailability<FfmpegComponents>> {
+    throwIfMediaCancelled(options?.signal);
     const [ffmpeg, ffprobe] = await Promise.all([
-      checkExecutable("ffmpeg"),
-      checkExecutable("ffprobe"),
+      checkExecutable("ffmpeg", options),
+      checkExecutable("ffprobe", options),
     ]);
     const components = { ffmpeg, ffprobe };
     return ffmpeg.available && ffprobe.available
@@ -42,7 +50,10 @@ export class FfmpegEngine implements MediaEngine {
       : { ok: false, components, installHint };
   }
 
-  probeVideo(filename: string): Promise<VideoMetadata> {
-    return probeVideo(filename);
+  probeVideo(
+    filename: string,
+    ...options: [options?: MediaExecutionOptions]
+  ): Promise<VideoMetadata> {
+    return probeVideo(filename, ...options);
   }
 }

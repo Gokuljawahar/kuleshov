@@ -38,8 +38,8 @@ export class DoctorTool implements Tool<EmptyInput, DoctorResult> {
 
   constructor(private readonly engine: MediaEngine) {}
 
-  readonly run: Tool<EmptyInput, DoctorResult>["run"] = () =>
-    this.engine.checkAvailability();
+  readonly run: Tool<EmptyInput, DoctorResult>["run"] = (...[, context]) =>
+    this.engine.checkAvailability(context.execution);
 }
 
 export function registerDoctorTool(

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
+import { runCommand } from "./cli/execute.js";
 import { createToolRegistry } from "./commands/register-tools.js";
-import { loadProjectContext } from "./project/context.js";
 import type { ToolRegistry } from "./tools/registry.js";
 
 function buildHelp(registry: ToolRegistry): string {
@@ -37,8 +37,9 @@ async function main(args: string[]): Promise<number> {
     if (positionals.length > 1) throw new Error("Expected a single command.");
 
     const tool = registry.get(command);
-    const context = await loadProjectContext(process.cwd());
-    const result = await tool.runForCli({}, context, json);
+    const result = await runCommand(tool, process.cwd(), json, (text) =>
+      process.stderr.write(text),
+    );
     for (const line of result.lines) {
       if (line.stream === "stdout") console.log(line.text);
       else console.error(line.text);

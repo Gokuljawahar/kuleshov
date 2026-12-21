@@ -11,6 +11,27 @@ export class FileProbeError extends Error {
   }
 }
 
+export interface MediaProgress {
+  timeSeconds: number;
+  percent: number;
+}
+
+export interface MediaExecutionOptions {
+  signal?: AbortSignal;
+  onProgress?: (progress: MediaProgress) => void;
+}
+
+export class MediaCancelledError extends Error {
+  constructor(reason?: unknown) {
+    super("Media operation cancelled.", { cause: reason });
+    this.name = "MediaCancelledError";
+  }
+}
+
+export function throwIfMediaCancelled(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new MediaCancelledError(signal.reason);
+}
+
 export type ComponentStatus =
   { available: true; version: string } | { available: false; error: string };
 
@@ -24,6 +45,11 @@ export type EngineAvailability<
   | { ok: false; components: Components; installHint: string };
 
 export interface MediaEngine {
-  checkAvailability(): Promise<EngineAvailability>;
-  probeVideo(filename: string): Promise<VideoMetadata>;
+  checkAvailability(
+    options?: MediaExecutionOptions,
+  ): Promise<EngineAvailability>;
+  probeVideo(
+    filename: string,
+    options?: MediaExecutionOptions,
+  ): Promise<VideoMetadata>;
 }

@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import type { VideoMetadata } from "../media/media-engine.js";
+import type {
+  MediaExecutionOptions,
+  VideoMetadata,
+} from "../media/media-engine.js";
 
 export interface ProjectVideo extends VideoMetadata {
   path: string;
@@ -32,6 +35,7 @@ export interface ProjectContext {
   readonly root: string;
   readonly metadataDirectory: string;
   readonly projectFile: string;
+  readonly execution?: MediaExecutionOptions;
   manifest: ManifestState;
 }
 
@@ -65,6 +69,7 @@ async function readManifest(projectFile: string): Promise<ManifestState> {
 
 export async function loadProjectContext(
   directory: string,
+  execution?: MediaExecutionOptions,
 ): Promise<ProjectContext> {
   const root = resolve(directory);
   const metadataDirectory = join(root, ".agentcut");
@@ -73,6 +78,7 @@ export async function loadProjectContext(
     root,
     metadataDirectory,
     projectFile,
+    ...(execution && { execution }),
     manifest: await readManifest(projectFile),
   };
 }

@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { throwIfMediaCancelled } from "../media/media-engine.js";
+import { runFfmpeg, type FfmpegRunOptions } from "./runner.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -12,19 +14,25 @@ export const installHint =
 export async function runExecutable(
   executable: "ffmpeg" | "ffprobe",
   args: string[],
-  {
-    timeoutMs = executable === "ffprobe" ? 30_000 : 0,
-  }: {
-    timeoutMs?: number;
-  } = {},
+  options: FfmpegRunOptions = {},
 ): Promise<string> {
-  const { stdout } = await execFileAsync(executable, args, {
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: timeoutMs,
-    maxBuffer: 4 * 1024 * 1024,
-  });
-  return stdout;
+  if (executable === "ffmpeg") return runFfmpeg(args, options);
+
+  const { timeoutMs = 30_000, signal } = options;
+  throwIfMediaCancelled(signal);
+  try {
+    const { stdout } = await execFileAsync(executable, args, {
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: timeoutMs,
+      maxBuffer: 4 * 1024 * 1024,
+      signal,
+    });
+    return stdout;
+  } catch (error) {
+    throwIfMediaCancelled(signal);
+    throw error;
+  }
 }
 
 export function isMissingExecutable(error: unknown): boolean {

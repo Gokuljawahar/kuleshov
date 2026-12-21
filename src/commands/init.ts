@@ -3,7 +3,9 @@ import { basename, extname, join } from "node:path";
 import { FfmpegEngine } from "../ffmpeg/engine.js";
 import {
   FileProbeError,
+  throwIfMediaCancelled,
   type MediaEngine,
+  type MediaExecutionOptions,
   type VideoMetadata,
 } from "../media/media-engine.js";
 import {
@@ -54,7 +56,8 @@ async function indexProject(
   context: ProjectContext,
   engine: Pick<MediaEngine, "probeVideo">,
 ): Promise<InitProjectResult> {
-  const { root, manifest } = context;
+  const { root, manifest, execution } = context;
+  throwIfMediaCancelled(execution?.signal);
   if (manifest.status === "unavailable") throw manifest.error;
   const identity =
     manifest.status === "loaded"
@@ -76,11 +79,15 @@ async function indexProject(
 
   const videos: ProjectVideo[] = [];
   const skipped: InitProjectResult["skipped"] = [];
+  const options: [options?: MediaExecutionOptions] = execution
+    ? [execution]
+    : [];
   for (const filename of filenames) {
+    throwIfMediaCancelled(execution?.signal);
     try {
       videos.push({
         path: filename,
-        ...(await engine.probeVideo(join(root, filename))),
+        ...(await engine.probeVideo(join(root, filename), ...options)),
       });
     } catch (error) {
       if (!(error instanceof FileProbeError)) throw error;
@@ -88,6 +95,7 @@ async function indexProject(
     }
   }
 
+  throwIfMediaCancelled(execution?.signal);
   const project: Project = { ...identity, videos };
   await writeProjectManifest(context, project);
   return { projectFile: context.projectFile, project, skipped };
