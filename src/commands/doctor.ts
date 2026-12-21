@@ -11,7 +11,9 @@ async function checkTool(
   executable: "ffmpeg" | "ffprobe",
 ): Promise<ToolStatus> {
   try {
-    const output = await runExecutable(executable, ["-version"]);
+    const output = await runExecutable(executable, ["-version"], {
+      timeoutMs: 30_000,
+    });
     const version = output.trim().split(/\r?\n/)[0];
     if (!version) throw new Error("No version information returned.");
     return { available: true, version };

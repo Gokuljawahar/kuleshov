@@ -8,14 +8,20 @@ export const installHint =
   "On Windows, run winget install Gyan.FFmpeg. On macOS, run brew install ffmpeg. " +
   "On Ubuntu, run sudo apt install ffmpeg. Restart your terminal after installation.";
 
+/** Set timeoutMs to 0 to allow the process to run without a timeout. */
 export async function runExecutable(
   executable: "ffmpeg" | "ffprobe",
   args: string[],
+  {
+    timeoutMs = executable === "ffprobe" ? 30_000 : 0,
+  }: {
+    timeoutMs?: number;
+  } = {},
 ): Promise<string> {
   const { stdout } = await execFileAsync(executable, args, {
     encoding: "utf8",
     windowsHide: true,
-    timeout: 30_000,
+    timeout: timeoutMs,
     maxBuffer: 4 * 1024 * 1024,
   });
   return stdout;
