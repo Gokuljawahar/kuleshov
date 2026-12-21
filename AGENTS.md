@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-agentcut is a TypeScript CLI that lets coding agents edit video through FFmpeg.
+Kuleshov is a TypeScript CLI that lets coding agents edit video through FFmpeg.
 
 - `src/cli.ts` and `src/cli/` parse registered command arguments, run tools, and present progress and results.
 - `src/tools/` defines the typed `Tool` interface and `ToolRegistry`. Register tools through `src/commands/register-tools.ts` with Zod schemas and CLI presentation metadata.
@@ -21,8 +21,8 @@ Use Node.js 20 or newer (20.19+ for development tooling), with FFmpeg and ffprob
 - `npm install` installs dependencies from the lockfile.
 - `npm run dev -- doctor` runs the CLI directly from TypeScript.
 - `npm run build` compiles the CLI to `dist/`.
-- `node dist/cli.js doctor` runs the compiled CLI. In a footage folder, run `node /path/to/agentcut/dist/cli.js init --json`.
-- From a footage folder, run `node /path/to/agentcut/dist/cli.js trim "clip.mp4" --start 00:00:01 --end 5 --json` or `node /path/to/agentcut/dist/cli.js concat "clip1.mp4" "clip2.mp4" --output renders/joined.mp4 --json`. Renders default to `renders/`, and existing outputs require `--force`.
+- `node dist/cli.js doctor` runs the compiled CLI. In a footage folder, run `node /path/to/kuleshov/dist/cli.js init --json`.
+- From a footage folder, run `node /path/to/kuleshov/dist/cli.js trim "clip.mp4" --start 00:00:01 --end 5 --json` or `node /path/to/kuleshov/dist/cli.js concat "clip1.mp4" "clip2.mp4" --output renders/joined.mp4 --json`. Renders default to `renders/`, and existing outputs require `--force`.
 - `npm test` runs Vitest, including real FFmpeg/ffprobe integration tests that generate footage and verify trim and concat output durations when the executables are installed.
 - `npm run lint` runs ESLint, `npm run typecheck` checks TypeScript, and `npm run format` formats files using Prettier.
 

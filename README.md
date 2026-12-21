@@ -1,8 +1,8 @@
-# agentcut
+# Kuleshov
 
-agentcut is a TypeScript CLI that wraps FFmpeg so coding agents such as Codex can edit videos through chat. Put your footage in a folder, run `agentcut init`, and ask your agent to do things such as trim the first ten seconds or join clips. The agent calls agentcut commands, which run FFmpeg safely and reproducibly.
+Kuleshov is a TypeScript CLI that wraps FFmpeg so coding agents such as Codex can edit videos through chat. Put your footage in a folder, run `kuleshov init`, and ask your agent to do things such as trim the first ten seconds or join clips. The agent calls Kuleshov commands, which run FFmpeg safely and reproducibly.
 
-The CLI provides commands to check your FFmpeg installation, index footage, trim clips, and concatenate clips.
+The name comes from the Kuleshov effect. Change the shot next to a face and you can change what the audience thinks that person is feeling.
 
 - `src/` contains the CLI, command implementations, and FFmpeg wrapper.
 - `tests/` contains Vitest unit and integration tests.
@@ -23,10 +23,10 @@ node dist/cli.js doctor
 Run the built CLI from the folder containing your footage, using the absolute path to `dist/cli.js` in this checkout.
 
 ```sh
-node /path/to/agentcut/dist/cli.js init --json
+node /path/to/kuleshov/dist/cli.js init --json
 ```
 
-The CLI is also exposed as `agentcut` through the npm package's executable entry point. Once installed locally, use `npx agentcut doctor` and `npx agentcut init`.
+The npm package and command are both named `kuleshov`. After installing the package locally, run `npx kuleshov doctor` or `npx kuleshov init`. Kuleshov keeps the original `.agentcut/` folder so existing projects retain their manifests and edit history.
 
 `init` scans regular video files in the current directory, using supported video extensions such as MP4, MOV, MKV, AVI, and WebM. It writes `.agentcut/project.json` with the project name, creation date, and a sorted list of relative video paths, durations in seconds, resolutions in pixels, and codecs. Unavailable durations are represented by `null`. Rerun `init` to refresh the list while preserving the project's name and creation date. Unreadable or corrupt files are skipped and reported with their relative paths and reasons (in the `skipped` array when using `--json`). A completed scan succeeds even when files are skipped. Unexpected errors, such as a missing ffprobe executable, leave the previous manifest intact.
 
@@ -35,8 +35,8 @@ All commands accept `--json` for a single machine-readable result on standard ou
 ## Editing footage
 
 ```sh
-agentcut trim "first clip.mp4" --start 00:00:02.500 --end 10
-agentcut concat "first clip.mp4" "second clip.mp4" --output renders/joined.mp4 --json
+kuleshov trim "first clip.mp4" --start 00:00:02.500 --end 10
+kuleshov concat "first clip.mp4" "second clip.mp4" --output renders/joined.mp4 --json
 ```
 
 Trim accepts non-negative seconds or `HH:MM:SS(.ms)`. The end time must be after the start and within the source duration. Cuts are accurate to the available video frame timestamps.

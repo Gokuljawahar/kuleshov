@@ -9,12 +9,12 @@ function buildHelp(registry: ToolRegistry): string {
   const tools = registry.list();
   const width = Math.max(0, ...tools.map((tool) => tool.name.length));
   return [
-    "Usage: agentcut <command> [--json]",
+    "Usage: kuleshov <command> [--json]",
     "",
     "Commands:",
     ...tools.flatMap((tool) => [
       `  ${tool.name.padEnd(width)}  ${tool.description}`,
-      ...(tool.cli ? [`    agentcut ${tool.name} ${tool.cli.usage}`] : []),
+      ...(tool.cli ? [`    kuleshov ${tool.name} ${tool.cli.usage}`] : []),
     ]),
     "",
     "Options:",

@@ -1,11 +1,11 @@
 ---
 name: typescript-quality
-description: Apply the mandatory agentcut TypeScript coding standards when planning, implementing, reviewing, or testing changes to the CLI, tools, and FFmpeg integrations.
+description: Apply the mandatory Kuleshov TypeScript coding standards when planning, implementing, reviewing, or testing changes to the CLI, tools, and FFmpeg integrations.
 ---
 
 # TypeScript Quality
 
-Follow these standards for all agentcut development.
+Follow these standards for all Kuleshov development.
 
 ## Design
 

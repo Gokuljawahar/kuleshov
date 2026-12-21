@@ -105,7 +105,7 @@ export class ToolRegistry {
     const tool = this.tools.get(name);
     if (!tool) {
       throw new ToolRegistryError(
-        `Unknown command: ${name}. Run agentcut --help.`,
+        `Unknown command: ${name}. Run kuleshov --help.`,
       );
     }
     return tool;

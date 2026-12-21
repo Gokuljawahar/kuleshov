@@ -1,4 +1,4 @@
-# agentcut Codex Evidence Pack
+# Kuleshov Codex Evidence Pack
 
 Create one Markdown file per lifecycle stage when the eight official workshop names are available. Use the exact names as headings. Record the task, Codex capability used, outcome, verification, and links to supporting commits or artifacts.
 

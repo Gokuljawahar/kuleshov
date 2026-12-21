@@ -1,10 +1,10 @@
 {
-  "name": "agentcut",
+  "name": "kuleshov",
   "version": "0.1.0",
   "description": "A video editing CLI for coding agents, powered by FFmpeg.",
   "type": "module",
   "bin": {
-    "agentcut": "./dist/cli.js"
+    "kuleshov": "./dist/cli.js"
   },
   "files": [
     "dist"

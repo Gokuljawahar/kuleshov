@@ -67,7 +67,7 @@ describe("ToolRegistry", () => {
       ToolRegistryError,
     );
     expect(() => registry.get("missing")).toThrow(
-      "Unknown command: missing. Run agentcut --help.",
+      "Unknown command: missing. Run kuleshov --help.",
     );
     expect(registry.list()).toHaveLength(1);
   });
