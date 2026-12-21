@@ -1,0 +1,88 @@
+import type { ProjectContext } from "../project/context.js";
+import type { Tool, ToolResult } from "./tool.js";
+
+export interface OutputLine {
+  stream: "stdout" | "stderr";
+  text: string;
+}
+
+interface CliPresentation<Result extends ToolResult> {
+  text(result: Result): OutputLine[];
+  json?(result: Result): unknown;
+}
+
+interface CliExecution {
+  exitCode: 0 | 1;
+  lines: OutputLine[];
+}
+
+export interface RegisteredTool extends Tool<unknown, ToolResult> {
+  runForCli(
+    input: unknown,
+    context: ProjectContext,
+    json: boolean,
+  ): Promise<CliExecution>;
+}
+
+export class ToolRegistryError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ToolRegistryError";
+  }
+}
+
+// Registry pattern: discover and invoke tools without command-specific dispatch branches.
+export class ToolRegistry {
+  private readonly tools = new Map<string, RegisteredTool>();
+
+  register<Input, Result extends ToolResult>(
+    tool: Tool<Input, Result>,
+    presentation?: CliPresentation<Result>,
+  ): void {
+    if (this.tools.has(tool.name)) {
+      throw new ToolRegistryError(`Tool already registered: ${tool.name}.`);
+    }
+    const run = async (
+      input: unknown,
+      context: ProjectContext,
+    ): Promise<Result> => tool.run(tool.inputSchema.parse(input), context);
+
+    this.tools.set(tool.name, {
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+      run,
+      async runForCli(input, context, json) {
+        const result = await run(input, context);
+        return {
+          exitCode: result.ok ? 0 : 1,
+          lines:
+            json || !presentation
+              ? [
+                  {
+                    stream: "stdout",
+                    text: JSON.stringify(
+                      presentation?.json ? presentation.json(result) : result,
+                    ),
+                  },
+                ]
+              : presentation.text(result),
+        };
+      },
+    });
+  }
+
+  get(name: string): RegisteredTool {
+    const tool = this.tools.get(name);
+    if (!tool) {
+      throw new ToolRegistryError(
+        `Unknown command: ${name}. Run agentcut --help.`,
+      );
+    }
+    return tool;
+  }
+
+  list(): RegisteredTool[] {
+    return [...this.tools.values()];
+  }
+}

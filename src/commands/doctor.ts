@@ -1,37 +1,60 @@
-import {
-  installHint,
-  isMissingExecutable,
-  runExecutable,
-} from "../ffmpeg/process.js";
+import { FfmpegEngine } from "../ffmpeg/engine.js";
+import type {
+  ComponentStatus,
+  EngineAvailability,
+  MediaEngine,
+} from "../media/media-engine.js";
+import type { OutputLine, ToolRegistry } from "../tools/registry.js";
+import { emptyInputSchema, type EmptyInput, type Tool } from "../tools/tool.js";
 
-type ToolStatus =
-  { available: true; version: string } | { available: false; error: string };
+export type DoctorResult = EngineAvailability;
 
-async function checkTool(
-  executable: "ffmpeg" | "ffprobe",
-): Promise<ToolStatus> {
-  try {
-    const output = await runExecutable(executable, ["-version"], {
-      timeoutMs: 30_000,
-    });
-    const version = output.trim().split(/\r?\n/)[0];
-    if (!version) throw new Error("No version information returned.");
-    return { available: true, version };
-  } catch (error) {
-    return {
-      available: false,
-      error: isMissingExecutable(error)
-        ? `${executable} was not found on PATH.`
-        : `${executable} could not run: ${error instanceof Error ? error.message : String(error)}`,
-    };
-  }
+type DoctorJsonResult<Components extends Record<string, ComponentStatus>> =
+  | ({ ok: true; installHint?: never } & Components)
+  | ({ ok: false; installHint: string } & Components);
+
+function doctorJson<Components extends Record<string, ComponentStatus>>(
+  result: EngineAvailability<Components>,
+): DoctorJsonResult<Components> {
+  return result.ok
+    ? { ok: true, ...result.components }
+    : { ok: false, ...result.components, installHint: result.installHint };
 }
 
-export async function doctor() {
-  const [ffmpeg, ffprobe] = await Promise.all([
-    checkTool("ffmpeg"),
-    checkTool("ffprobe"),
-  ]);
-  const ok = ffmpeg.available && ffprobe.available;
-  return { ok, ffmpeg, ffprobe, ...(!ok && { installHint }) };
+function doctorText(result: DoctorResult): OutputLine[] {
+  const lines: OutputLine[] = Object.values(result.components).map((status) =>
+    status.available
+      ? { stream: "stdout", text: status.version }
+      : { stream: "stderr", text: status.error },
+  );
+  if (!result.ok) lines.push({ stream: "stderr", text: result.installHint });
+  return lines;
+}
+
+export class DoctorTool implements Tool<EmptyInput, DoctorResult> {
+  readonly name = "doctor";
+  readonly description = "Check FFmpeg and ffprobe availability";
+  readonly inputSchema = emptyInputSchema;
+
+  constructor(private readonly engine: MediaEngine) {}
+
+  readonly run: Tool<EmptyInput, DoctorResult>["run"] = () =>
+    this.engine.checkAvailability();
+}
+
+export function registerDoctorTool(
+  registry: ToolRegistry,
+  engine: MediaEngine,
+): void {
+  registry.register(new DoctorTool(engine), {
+    text: doctorText,
+    json: doctorJson,
+  });
+}
+
+// Retain the original programmatic entry point and its flat result shape.
+export async function doctor(): Promise<
+  DoctorJsonResult<{ ffmpeg: ComponentStatus; ffprobe: ComponentStatus }>
+> {
+  return doctorJson(await new FfmpegEngine().checkAvailability());
 }

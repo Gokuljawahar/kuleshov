@@ -1,18 +1,8 @@
 import { resolve } from "node:path";
+import { FileProbeError, type VideoMetadata } from "../media/media-engine.js";
 import { installHint, isMissingExecutable, runExecutable } from "./process.js";
 
-export interface VideoMetadata {
-  durationSeconds: number | null;
-  resolution: { width: number; height: number };
-  codec: string;
-}
-
-export class FileProbeError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options);
-    this.name = "FileProbeError";
-  }
-}
+export { FileProbeError, type VideoMetadata } from "../media/media-engine.js";
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {

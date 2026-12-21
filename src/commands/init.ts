@@ -1,18 +1,27 @@
-import { randomUUID } from "node:crypto";
-import {
-  mkdir,
-  readFile,
-  readdir,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
-import { basename, extname, join, resolve } from "node:path";
+import { readdir } from "node:fs/promises";
+import { basename, extname, join } from "node:path";
+import { FfmpegEngine } from "../ffmpeg/engine.js";
 import {
   FileProbeError,
-  probeVideo,
+  type MediaEngine,
   type VideoMetadata,
-} from "../ffmpeg/probe.js";
+} from "../media/media-engine.js";
+import {
+  loadProjectContext,
+  writeProjectManifest,
+  type Project,
+  type ProjectContext,
+  type ProjectVideo,
+} from "../project/context.js";
+import type { OutputLine, ToolRegistry } from "../tools/registry.js";
+import {
+  emptyInputSchema,
+  type EmptyInput,
+  type Tool,
+  type ToolFailure,
+} from "../tools/tool.js";
+
+export type { Project, ProjectVideo } from "../project/context.js";
 
 const videoExtensions = new Set([
   ".mp4",
@@ -33,58 +42,27 @@ const videoExtensions = new Set([
   ".ogv",
 ]);
 
-export interface ProjectVideo extends VideoMetadata {
-  path: string;
+export interface InitProjectResult {
+  projectFile: string;
+  project: Project;
+  skipped: { path: string; reason: string }[];
 }
 
-export interface Project {
-  name: string;
-  createdAt: string;
-  videos: ProjectVideo[];
-}
+export type InitResult = ({ ok: true } & InitProjectResult) | ToolFailure;
 
-type ProjectIdentity = Pick<Project, "name" | "createdAt">;
-
-async function readIdentity(
-  projectFile: string,
-): Promise<ProjectIdentity | undefined> {
-  let contents: string;
-  try {
-    contents = await readFile(projectFile, "utf8");
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT")
-      return;
-    throw error;
-  }
-
-  const existing: unknown = JSON.parse(contents);
-  if (
-    typeof existing !== "object" ||
-    existing === null ||
-    !("name" in existing) ||
-    typeof existing.name !== "string" ||
-    !("createdAt" in existing) ||
-    typeof existing.createdAt !== "string" ||
-    !Number.isFinite(Date.parse(existing.createdAt)) ||
-    !("videos" in existing) ||
-    !Array.isArray(existing.videos)
-  ) {
-    throw new Error(`Invalid project manifest: ${projectFile}`);
-  }
-  return { name: existing.name, createdAt: existing.createdAt };
-}
-
-export async function initProject(
-  directory: string,
-  probe: (filename: string) => Promise<VideoMetadata> = probeVideo,
-) {
-  const root = resolve(directory);
-  const metadataDirectory = join(root, ".agentcut");
-  const projectFile = join(metadataDirectory, "project.json");
-  const identity = (await readIdentity(projectFile)) ?? {
-    name: basename(root) || root,
-    createdAt: new Date().toISOString(),
-  };
+async function indexProject(
+  context: ProjectContext,
+  engine: Pick<MediaEngine, "probeVideo">,
+): Promise<InitProjectResult> {
+  const { root, manifest } = context;
+  if (manifest.status === "unavailable") throw manifest.error;
+  const identity =
+    manifest.status === "loaded"
+      ? {
+          name: manifest.project.name,
+          createdAt: manifest.project.createdAt,
+        }
+      : { name: basename(root) || root, createdAt: new Date().toISOString() };
 
   const entries = await readdir(root, { withFileTypes: true });
   const filenames = entries
@@ -97,27 +75,67 @@ export async function initProject(
     .sort();
 
   const videos: ProjectVideo[] = [];
-  const skipped: { path: string; reason: string }[] = [];
+  const skipped: InitProjectResult["skipped"] = [];
   for (const filename of filenames) {
     try {
-      videos.push({ path: filename, ...(await probe(join(root, filename))) });
+      videos.push({
+        path: filename,
+        ...(await engine.probeVideo(join(root, filename))),
+      });
     } catch (error) {
       if (!(error instanceof FileProbeError)) throw error;
       skipped.push({ path: filename, reason: error.message });
     }
   }
+
   const project: Project = { ...identity, videos };
+  await writeProjectManifest(context, project);
+  return { projectFile: context.projectFile, project, skipped };
+}
 
-  await mkdir(metadataDirectory, { recursive: true });
-  const temporaryFile = join(metadataDirectory, `project-${randomUUID()}.tmp`);
-  try {
-    await writeFile(temporaryFile, `${JSON.stringify(project, null, 2)}\n`, {
-      flag: "wx",
-    });
-    await rename(temporaryFile, projectFile);
-  } finally {
-    await rm(temporaryFile, { force: true });
+function initText(result: InitResult): OutputLine[] {
+  if (!result.ok) return [{ stream: "stderr", text: result.error }];
+
+  return [
+    `Project: ${result.project.name}`,
+    `Indexed ${result.project.videos.length} video(s).`,
+    `Skipped ${result.skipped.length} video(s).`,
+    ...result.skipped.map((file) => `  ${file.path}: ${file.reason}`),
+    `Saved ${result.projectFile}`,
+  ].map((text) => ({ stream: "stdout", text }));
+}
+
+export class InitTool implements Tool<EmptyInput, InitResult> {
+  readonly name = "init";
+  readonly description = "Index footage in the current directory";
+  readonly inputSchema = emptyInputSchema;
+
+  constructor(private readonly engine: MediaEngine) {}
+
+  async run(_input: EmptyInput, context: ProjectContext): Promise<InitResult> {
+    try {
+      return { ok: true, ...(await indexProject(context, this.engine)) };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
   }
+}
 
-  return { projectFile, project, skipped };
+export function registerInitTool(
+  registry: ToolRegistry,
+  engine: MediaEngine,
+): void {
+  registry.register(new InitTool(engine), { text: initText });
+}
+
+// Retain the original programmatic entry point and injectable probe.
+export async function initProject(
+  directory: string,
+  probe?: (filename: string) => Promise<VideoMetadata>,
+): Promise<InitProjectResult> {
+  const engine = probe ? { probeVideo: probe } : new FfmpegEngine();
+  return indexProject(await loadProjectContext(directory), engine);
 }

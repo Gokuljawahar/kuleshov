@@ -13,7 +13,7 @@ const toolsMissing = ["ffmpeg", "ffprobe"].some((tool) => {
 });
 
 it.skipIf(toolsMissing)(
-  "indexes a two-second testsrc video and reports a corrupt video in JSON and text",
+  "checks FFmpeg availability and indexes a two-second testsrc video in JSON and text",
   async () => {
     const directory = await mkdtemp(join(tmpdir(), "agentcut-integration-"));
     try {
@@ -36,6 +36,29 @@ it.skipIf(toolsMissing)(
       await writeFile(join(directory, "corrupt.mp4"), "not a video");
 
       const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+      const { stdout: doctorJson } = await exec(
+        process.execPath,
+        ["--import", import.meta.resolve("tsx"), cli, "doctor", "--json"],
+        { cwd: directory },
+      );
+      expect(JSON.parse(doctorJson)).toMatchObject({
+        ok: true,
+        ffmpeg: {
+          available: true,
+          version: expect.stringContaining("ffmpeg version"),
+        },
+        ffprobe: {
+          available: true,
+          version: expect.stringContaining("ffprobe version"),
+        },
+      });
+      const { stdout: doctorText } = await exec(
+        process.execPath,
+        ["--import", import.meta.resolve("tsx"), cli, "doctor"],
+        { cwd: directory },
+      );
+      expect(doctorText).toContain("ffmpeg version");
+      expect(doctorText).toContain("ffprobe version");
       const { stdout } = await exec(
         process.execPath,
         ["--import", import.meta.resolve("tsx"), cli, "init", "--json"],
