@@ -7,6 +7,7 @@ export async function runCommand(
   directory: string,
   json: boolean,
   writeProgress: (text: string) => void,
+  input: unknown = {},
 ): Promise<CliExecution> {
   const controller = new AbortController();
   const cancel = (): void => controller.abort();
@@ -17,7 +18,7 @@ export async function runCommand(
       signal: controller.signal,
       onProgress: progress.onProgress,
     });
-    return await tool.runForCli({}, context, json);
+    return await tool.runForCli(input, context, json);
   } finally {
     process.off("SIGINT", cancel);
     progress.finish();

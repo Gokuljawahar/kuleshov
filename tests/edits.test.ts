@@ -1,0 +1,214 @@
+import {
+  access,
+  link,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createToolRegistry } from "../src/commands/register-tools.js";
+import { MediaEditError, type EditResult } from "../src/media/editing.js";
+import type { MediaEngine } from "../src/media/media-engine.js";
+import { loadProjectContext } from "../src/project/context.js";
+
+const copied: EditResult = { mode: "copy", reason: "mock stream copy" };
+
+describe("editing tools with a mocked media engine", () => {
+  let directory: string;
+  const engine = {
+    checkAvailability: vi.fn<MediaEngine["checkAvailability"]>(),
+    probeVideo: vi.fn<MediaEngine["probeVideo"]>(),
+    trim: vi.fn<MediaEngine["trim"]>(),
+  };
+
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), "agentcut-edits-"));
+    await writeFile(join(directory, "first clip.mp4"), "first source");
+    await writeFile(join(directory, "second.mp4"), "second source");
+    engine.trim.mockReset().mockImplementation(async ({ output }) => {
+      await writeFile(output, "trim output");
+      return copied;
+    });
+  });
+
+  afterEach(async () => {
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  it("parses trim times, stages the output, and records the successful operation", async () => {
+    const context = await loadProjectContext(directory);
+    const tool = createToolRegistry(engine).get("trim");
+    const result = await tool.run(
+      { input: "first clip.mp4", start: "00:00:01.250", end: "2.5" },
+      context,
+    );
+    const output = join(directory, "renders", "first clip-trim-1.25s-2.5s.mp4");
+    expect(result).toEqual({ ok: true, ...copied, output });
+    expect(engine.trim).toHaveBeenCalledWith(
+      {
+        input: join(directory, "first clip.mp4"),
+        output: expect.stringMatching(
+          /[\\/]\.agentcut-[^\\/]+[\\/]render\.mp4$/,
+        ),
+        startSeconds: 1.25,
+        endSeconds: 2.5,
+      },
+      undefined,
+    );
+    expect(await readFile(output, "utf8")).toBe("trim output");
+    expect(await readFile(join(directory, "first clip.mp4"), "utf8")).toBe(
+      "first source",
+    );
+    expect(await readdir(join(directory, "renders"))).toEqual([
+      "first clip-trim-1.25s-2.5s.mp4",
+    ]);
+    const history = JSON.parse(
+      (
+        await readFile(join(directory, ".agentcut", "history.jsonl"), "utf8")
+      ).trim(),
+    );
+    expect(history).toEqual({
+      timestamp: expect.any(String),
+      tool: "trim",
+      input: { path: join(directory, "first clip.mp4"), start: 1.25, end: 2.5 },
+      output,
+    });
+    expect(new Date(history.timestamp).toISOString()).toBe(history.timestamp);
+  });
+
+  it.each([
+    { start: "00:99:00", end: 2 },
+    { start: 2, end: 1 },
+    { start: -1, end: 1 },
+    { start: 2, end: 2 },
+  ])(
+    "rejects invalid trim ranges %j before invoking FFmpeg",
+    async ({ start, end }) => {
+      const context = await loadProjectContext(directory);
+      await expect(
+        createToolRegistry(engine)
+          .get("trim")
+          .run({ input: "first clip.mp4", start, end }, context),
+      ).rejects.toThrow();
+      expect(engine.trim).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reports missing inputs and out-of-duration engine errors without publishing history", async () => {
+    const context = await loadProjectContext(directory);
+    const tool = createToolRegistry(engine).get("trim");
+    await expect(
+      tool.run({ input: "missing.mp4", start: 0, end: 1 }, context),
+    ).resolves.toEqual({
+      ok: false,
+      error: "Input file not found: missing.mp4",
+    });
+    expect(engine.trim).not.toHaveBeenCalled();
+    engine.trim.mockRejectedValueOnce(
+      new MediaEditError("Trim end exceeds input duration."),
+    );
+    await expect(
+      tool.run({ input: "first clip.mp4", start: 0, end: 100 }, context),
+    ).resolves.toEqual({
+      ok: false,
+      error: "Trim end exceeds input duration.",
+    });
+    await expect(
+      access(join(directory, ".agentcut", "history.jsonl")),
+    ).rejects.toThrow();
+    expect(await readdir(join(directory, "renders"))).toEqual([]);
+  });
+
+  it("protects source aliases and refuses existing output unless forced", async () => {
+    const context = await loadProjectContext(directory);
+    const tool = createToolRegistry(engine).get("trim");
+    const input = { input: "first clip.mp4", start: 0, end: 1 };
+    await link(join(directory, "first clip.mp4"), join(directory, "alias.mp4"));
+    for (const path of ["./first clip.mp4", "alias.mp4"]) {
+      await expect(
+        tool.run({ ...input, output: path, force: true }, context),
+      ).resolves.toMatchObject({
+        ok: false,
+        error: expect.stringContaining("overwrite source footage"),
+      });
+    }
+    const output = join(directory, "custom.mp4");
+    await writeFile(output, "previous output");
+    await expect(
+      tool.run({ ...input, output }, context),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringContaining("--force"),
+    });
+    expect(engine.trim).not.toHaveBeenCalled();
+    expect(await readFile(output, "utf8")).toBe("previous output");
+    await expect(
+      tool.run({ ...input, output, force: true }, context),
+    ).resolves.toMatchObject({
+      ok: true,
+      output,
+    });
+    expect(await readFile(output, "utf8")).toBe("trim output");
+    expect(await readFile(join(directory, "first clip.mp4"), "utf8")).toBe(
+      "first source",
+    );
+    expect(await readFile(join(directory, "alias.mp4"), "utf8")).toBe(
+      "first source",
+    );
+  });
+
+  it("protects indexed footage even when it is not selected for this edit", async () => {
+    await mkdir(join(directory, ".agentcut"));
+    await writeFile(
+      join(directory, ".agentcut", "project.json"),
+      JSON.stringify({
+        name: "project",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        videos: [{ path: "second.mp4" }],
+      }),
+    );
+    const context = await loadProjectContext(directory);
+    const result = await createToolRegistry(engine).get("trim").run(
+      {
+        input: "first clip.mp4",
+        start: 0,
+        end: 1,
+        output: "second.mp4",
+        force: true,
+      },
+      context,
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("overwrite source footage"),
+    });
+    expect(engine.trim).not.toHaveBeenCalled();
+    expect(await readFile(join(directory, "second.mp4"), "utf8")).toBe(
+      "second source",
+    );
+  });
+
+  it("allows only one non-forced concurrent publication to the same output", async () => {
+    const context = await loadProjectContext(directory);
+    const tool = createToolRegistry(engine).get("trim");
+    const input = { input: "first clip.mp4", start: 0, end: 1 };
+    const results = await Promise.all([
+      tool.run(input, context),
+      tool.run(input, context),
+    ]);
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results.find((result) => !result.ok)).toMatchObject({
+      error: expect.stringContaining("--force"),
+    });
+    expect(
+      (await readFile(join(directory, ".agentcut", "history.jsonl"), "utf8"))
+        .trim()
+        .split("\n"),
+    ).toHaveLength(1);
+  });
+});

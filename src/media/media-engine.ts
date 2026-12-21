@@ -1,3 +1,5 @@
+import type { EditResult, TrimRequest } from "./editing.js";
+
 export interface VideoMetadata {
   durationSeconds: number | null;
   resolution: { width: number; height: number };
@@ -52,4 +54,8 @@ export interface MediaEngine {
     filename: string,
     options?: MediaExecutionOptions,
   ): Promise<VideoMetadata>;
+  trim(
+    request: TrimRequest,
+    options?: MediaExecutionOptions,
+  ): Promise<EditResult>;
 }

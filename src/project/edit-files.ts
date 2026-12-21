@@ -1,0 +1,263 @@
+import { constants, type BigIntStats } from "node:fs";
+import {
+  copyFile,
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rename,
+  rm,
+  stat,
+} from "node:fs/promises";
+import { basename, dirname, extname, join, resolve } from "node:path";
+import { MediaEditError, type EditResult } from "../media/editing.js";
+import { throwIfMediaCancelled } from "../media/media-engine.js";
+import type { ProjectContext } from "./context.js";
+import {
+  commitWithHistory,
+  HistoryRollbackError,
+  type HistoryInput,
+} from "./history.js";
+
+interface SourceFile {
+  path: string;
+  canonicalPath: string;
+  stats: BigIntStats;
+}
+
+function sameIdentity(a: BigIntStats, b: BigIntStats): boolean {
+  return a.ino !== 0n && a.ino === b.ino && a.dev === b.dev;
+}
+
+function samePath(a: string, b: string): boolean {
+  return process.platform === "win32"
+    ? a.toLowerCase() === b.toLowerCase()
+    : a === b;
+}
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+async function inspectFile(path: string): Promise<SourceFile | undefined> {
+  try {
+    return {
+      path,
+      canonicalPath: await realpath(path),
+      stats: await stat(path, { bigint: true }),
+    };
+  } catch (error) {
+    if (isMissing(error)) return undefined;
+    throw error;
+  }
+}
+
+export async function resolveSource(
+  context: ProjectContext,
+  filename: string,
+): Promise<SourceFile> {
+  const path = resolve(context.root, filename);
+  const source = await inspectFile(path);
+  if (!source) throw new MediaEditError(`Input file not found: ${filename}`);
+  if (!source.stats.isFile())
+    throw new MediaEditError(`Input must be a regular video file: ${filename}`);
+  return source;
+}
+
+async function protectedSources(
+  context: ProjectContext,
+  sources: SourceFile[],
+): Promise<SourceFile[]> {
+  const result = [...sources];
+  if (context.manifest.status === "loaded") {
+    for (const video of context.manifest.project.videos) {
+      if (
+        typeof video !== "object" ||
+        video === null ||
+        !("path" in video) ||
+        typeof video.path !== "string"
+      )
+        continue;
+      const path = resolve(context.root, video.path);
+      if (result.some((source) => samePath(source.path, path))) continue;
+      const source = await inspectFile(path);
+      if (source?.stats.isFile()) result.push(source);
+    }
+  }
+  return result;
+}
+
+async function checkOutput(
+  output: string,
+  sources: SourceFile[],
+  force: boolean,
+): Promise<SourceFile | undefined> {
+  if (
+    sources.some(
+      (source) =>
+        samePath(output, source.path) || samePath(output, source.canonicalPath),
+    )
+  ) {
+    throw new MediaEditError(
+      `Output would overwrite source footage: ${output}`,
+    );
+  }
+  const existing = await inspectFile(output);
+  if (
+    existing &&
+    sources.some(
+      (source) =>
+        sameIdentity(existing.stats, source.stats) ||
+        samePath(existing.canonicalPath, source.canonicalPath),
+    )
+  ) {
+    throw new MediaEditError(
+      `Output would overwrite source footage: ${output}`,
+    );
+  }
+  let entry: BigIntStats | undefined;
+  try {
+    entry = await lstat(output, { bigint: true });
+  } catch (error) {
+    if (!isMissing(error)) throw error;
+  }
+  if (!entry) return undefined;
+  if (!entry.isFile() || entry.isSymbolicLink()) {
+    throw new MediaEditError(`Output must be a regular file: ${output}`);
+  }
+  if (!force)
+    throw new MediaEditError(
+      `Output already exists: ${output}. Use --force to overwrite it.`,
+    );
+  return existing;
+}
+
+async function exclusiveCopy(
+  source: string,
+  destination: string,
+): Promise<void> {
+  try {
+    await link(source, destination);
+  } catch (error) {
+    if (!(
+      error instanceof Error &&
+      "code" in error &&
+      ["EXDEV", "EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"].includes(
+        String(error.code),
+      )
+    )) {
+      throw error;
+    }
+    await copyFile(source, destination, constants.COPYFILE_EXCL);
+  }
+}
+
+async function publishOutput(
+  staged: string,
+  output: string,
+  backup: string,
+  existing: SourceFile | undefined,
+): Promise<() => Promise<void>> {
+  if (existing) {
+    await exclusiveCopy(output, backup);
+    await rename(staged, output);
+  } else {
+    try {
+      await exclusiveCopy(staged, output);
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "EEXIST"
+      ) {
+        throw new MediaEditError(
+          `Output already exists: ${output}. Use --force to overwrite it.`,
+          { cause: error },
+        );
+      }
+      throw error;
+    }
+  }
+  const published = await stat(output, { bigint: true });
+  return async () => {
+    const current = await stat(output, { bigint: true });
+    if (!sameIdentity(published, current)) {
+      throw new MediaEditError(
+        `Output changed while recording history: ${output}`,
+      );
+    }
+    if (existing) await rename(backup, output);
+    else await rm(output);
+  };
+}
+
+export async function stageEdit(
+  context: ProjectContext,
+  sources: SourceFile[],
+  filename: string,
+  force: boolean,
+  history: HistoryInput,
+  render: (output: string) => Promise<EditResult>,
+): Promise<EditResult & { output: string }> {
+  const output = resolve(context.root, filename);
+  if (!extname(output))
+    throw new MediaEditError(
+      "Output filename must include a video extension, such as .mp4.",
+    );
+  const protectedFiles = await protectedSources(context, sources);
+  await checkOutput(output, protectedFiles, force);
+  const parent = dirname(output);
+  await mkdir(parent, { recursive: true });
+  const temporaryDirectory = await mkdtemp(join(parent, ".agentcut-"));
+  const staged = join(temporaryDirectory, `render${extname(output)}`);
+  let retainRecoveryFiles = false;
+  try {
+    throwIfMediaCancelled(context.execution?.signal);
+    const result = await render(staged);
+    const rendered = await stat(staged);
+    if (!rendered.isFile() || rendered.size === 0) {
+      throw new MediaEditError(
+        `The edit did not create a usable output: ${basename(output)}`,
+      );
+    }
+    await commitWithHistory(
+      context,
+      { timestamp: new Date().toISOString(), ...history, output },
+      (stats) => {
+        if (
+          protectedFiles.some((source) => sameIdentity(stats, source.stats))
+        ) {
+          throw new MediaEditError("History file aliases source footage.");
+        }
+      },
+      async (historyStats) => {
+        const existing = await checkOutput(output, protectedFiles, force);
+        if (existing && sameIdentity(existing.stats, historyStats)) {
+          throw new MediaEditError(
+            "Output would overwrite the project history.",
+          );
+        }
+        return publishOutput(
+          staged,
+          output,
+          join(temporaryDirectory, "previous"),
+          existing,
+        );
+      },
+    );
+    return { ...result, output };
+  } catch (error) {
+    if (error instanceof HistoryRollbackError) {
+      retainRecoveryFiles = true;
+      throw new MediaEditError(
+        `${error.message}. Recovery files retained at ${temporaryDirectory}.`,
+        { cause: error },
+      );
+    }
+    throw error;
+  } finally {
+    if (!retainRecoveryFiles)
+      await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+}

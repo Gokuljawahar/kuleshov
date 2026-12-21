@@ -3,7 +3,7 @@
 !.env.example
 .agentcut/
 /footage/
-/renders/
+renders/
 /dist/
 /build/
 /.venv/

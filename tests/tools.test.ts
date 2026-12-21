@@ -22,6 +22,7 @@ describe("registered tools using an injected media engine", () => {
   const engine = {
     checkAvailability: vi.fn<MediaEngine["checkAvailability"]>(),
     probeVideo: vi.fn<MediaEngine["probeVideo"]>(),
+    trim: vi.fn<MediaEngine["trim"]>(),
   };
 
   beforeEach(async () => {
@@ -50,6 +51,7 @@ describe("registered tools using an injected media engine", () => {
     expect(registry.list().map((tool) => tool.name)).toEqual([
       "doctor",
       "init",
+      "trim",
     ]);
     const tool = registry.get("doctor");
 
