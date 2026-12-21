@@ -50,6 +50,10 @@ async function main(args: string[]): Promise<number> {
         } else {
           console.log(`Project: ${result.project.name}`);
           console.log(`Indexed ${result.project.videos.length} video(s).`);
+          console.log(`Skipped ${result.skipped.length} video(s).`);
+          for (const file of result.skipped) {
+            console.log(`  ${file.path}: ${file.reason}`);
+          }
           console.log(`Saved ${result.projectFile}`);
         }
         return 0;

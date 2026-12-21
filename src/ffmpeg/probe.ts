@@ -7,6 +7,13 @@ export interface VideoMetadata {
   codec: string;
 }
 
+export class FileProbeError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "FileProbeError";
+  }
+}
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {
     return value as Record<string, unknown>;
@@ -24,7 +31,7 @@ export function parseProbeOutput(output: string): VideoMetadata {
   const data = asRecord(JSON.parse(output) as unknown);
   const streams = data?.streams;
   const stream = Array.isArray(streams) ? asRecord(streams[0]) : undefined;
-  if (!stream) throw new Error("ffprobe found no video stream.");
+  if (!stream) throw new FileProbeError("ffprobe found no video stream.");
 
   const { width, height, codec_name: codec } = stream;
   if (
@@ -37,7 +44,7 @@ export function parseProbeOutput(output: string): VideoMetadata {
     typeof codec !== "string" ||
     codec.length === 0
   ) {
-    throw new Error(
+    throw new FileProbeError(
       "ffprobe did not report a valid video resolution and codec.",
     );
   }
@@ -52,6 +59,7 @@ export function parseProbeOutput(output: string): VideoMetadata {
 }
 
 export async function probeVideo(filename: string): Promise<VideoMetadata> {
+  const absolutePath = resolve(filename);
   try {
     const output = await runExecutable("ffprobe", [
       "-v",
@@ -63,12 +71,31 @@ export async function probeVideo(filename: string): Promise<VideoMetadata> {
       "-of",
       "json",
       "-i",
-      resolve(filename),
+      absolutePath,
     ]);
     return parseProbeOutput(output);
   } catch (error) {
+    if (error instanceof FileProbeError) throw error;
     if (isMissingExecutable(error))
       throw new Error(`ffprobe is missing. ${installHint}`, { cause: error });
+    if (error instanceof Error && "code" in error) {
+      if (typeof error.code === "number") {
+        const stderr =
+          "stderr" in error && typeof error.stderr === "string"
+            ? error.stderr.trim().split(/\r?\n/).at(-1)?.trim()
+            : undefined;
+        const reason = stderr?.startsWith(`${absolutePath}:`)
+          ? stderr.slice(absolutePath.length + 1).trim()
+          : stderr;
+        throw new FileProbeError(
+          reason?.slice(0, 200) || `ffprobe exited with code ${error.code}.`,
+          { cause: error },
+        );
+      }
+      if (error.code === null && "killed" in error && error.killed === true) {
+        throw new FileProbeError("ffprobe timed out.", { cause: error });
+      }
+    }
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`Could not probe ${filename}: ${message}`, {
       cause: error,

@@ -1,5 +1,5 @@
 import { execFile, spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ const toolsMissing = ["ffmpeg", "ffprobe"].some((tool) => {
 });
 
 it.skipIf(toolsMissing)(
-  "indexes a two-second testsrc video using the CLI",
+  "indexes a two-second testsrc video and reports a corrupt video in JSON and text",
   async () => {
     const directory = await mkdtemp(join(tmpdir(), "agentcut-integration-"));
     try {
@@ -33,6 +33,7 @@ it.skipIf(toolsMissing)(
         "yuv420p",
         join(directory, "test clip.mp4"),
       ]);
+      await writeFile(join(directory, "corrupt.mp4"), "not a video");
 
       const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
       const { stdout } = await exec(
@@ -51,11 +52,26 @@ it.skipIf(toolsMissing)(
           codec: "mpeg4",
         },
       ]);
+      expect(result.skipped).toEqual([
+        { path: "corrupt.mp4", reason: expect.any(String) },
+      ]);
+      expect(result.skipped[0].reason).not.toContain(directory);
+      expect(result.skipped[0].reason.length).toBeGreaterThan(0);
+      expect(result.skipped[0].reason.length).toBeLessThanOrEqual(200);
       expect(
         JSON.parse(
           await readFile(join(directory, ".agentcut", "project.json"), "utf8"),
         ),
       ).toEqual(result.project);
+
+      const { stdout: humanOutput } = await exec(
+        process.execPath,
+        ["--import", import.meta.resolve("tsx"), cli, "init"],
+        { cwd: directory },
+      );
+      expect(humanOutput).toContain("Indexed 1 video(s).");
+      expect(humanOutput).toContain("Skipped 1 video(s).");
+      expect(humanOutput).toContain(`corrupt.mp4: ${result.skipped[0].reason}`);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

@@ -8,7 +8,11 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
-import { probeVideo, type VideoMetadata } from "../ffmpeg/probe.js";
+import {
+  FileProbeError,
+  probeVideo,
+  type VideoMetadata,
+} from "../ffmpeg/probe.js";
 
 const videoExtensions = new Set([
   ".mp4",
@@ -93,8 +97,14 @@ export async function initProject(
     .sort();
 
   const videos: ProjectVideo[] = [];
+  const skipped: { path: string; reason: string }[] = [];
   for (const filename of filenames) {
-    videos.push({ path: filename, ...(await probe(join(root, filename))) });
+    try {
+      videos.push({ path: filename, ...(await probe(join(root, filename))) });
+    } catch (error) {
+      if (!(error instanceof FileProbeError)) throw error;
+      skipped.push({ path: filename, reason: error.message });
+    }
   }
   const project: Project = { ...identity, videos };
 
@@ -109,5 +119,5 @@ export async function initProject(
     await rm(temporaryFile, { force: true });
   }
 
-  return { projectFile, project };
+  return { projectFile, project, skipped };
 }

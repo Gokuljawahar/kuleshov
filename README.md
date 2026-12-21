@@ -28,7 +28,7 @@ node /path/to/agentcut/dist/cli.js init --json
 
 The CLI is also exposed as `agentcut` through the npm package's executable entry point. Once installed locally, use `npx agentcut doctor` and `npx agentcut init`.
 
-`init` scans regular video files in the current directory, using supported video extensions such as MP4, MOV, MKV, AVI, and WebM. It writes `.agentcut/project.json` with the project name, creation date, and a sorted list of relative video paths, durations in seconds, resolutions in pixels, and codecs. Unavailable durations are represented by `null`. Rerun `init` to refresh the list while preserving the project's name and creation date. If a probe fails, the previous manifest remains intact.
+`init` scans regular video files in the current directory, using supported video extensions such as MP4, MOV, MKV, AVI, and WebM. It writes `.agentcut/project.json` with the project name, creation date, and a sorted list of relative video paths, durations in seconds, resolutions in pixels, and codecs. Unavailable durations are represented by `null`. Rerun `init` to refresh the list while preserving the project's name and creation date. Unreadable or corrupt files are skipped and reported with their relative paths and reasons (in the `skipped` array when using `--json`). A completed scan succeeds even when files are skipped. Unexpected errors, such as a missing ffprobe executable, leave the previous manifest intact.
 
 Both commands accept `--json` for a single machine-readable result on standard output, including errors. Failures exit with a nonzero status.
 

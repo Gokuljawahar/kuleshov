@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initProject } from "../src/commands/init.js";
-import type { VideoMetadata } from "../src/ffmpeg/probe.js";
+import { FileProbeError, type VideoMetadata } from "../src/ffmpeg/probe.js";
 
 const metadata: VideoMetadata = {
   durationSeconds: 2,
@@ -37,7 +37,10 @@ describe("initProject", () => {
     await writeFile(join(directory, "notes.txt"), "");
     await mkdir(join(directory, "folder.mp4"));
 
-    const { project, projectFile } = await initProject(directory, probe);
+    const { project, projectFile, skipped } = await initProject(
+      directory,
+      probe,
+    );
 
     expect(project.name).toBe(basename(directory));
     expect(new Date(project.createdAt).toISOString()).toBe(project.createdAt);
@@ -45,6 +48,7 @@ describe("initProject", () => {
       { path: "first clip.mp4", ...metadata },
       { path: "second.MOV", ...metadata },
     ]);
+    expect(skipped).toEqual([]);
     expect(probe.mock.calls).toEqual([
       [join(directory, "first clip.mp4")],
       [join(directory, "second.MOV")],
@@ -81,24 +85,55 @@ describe("initProject", () => {
     );
   });
 
-  it("preserves an existing manifest if probing fails", async () => {
+  it("indexes readable videos and reports corrupt files as skipped", async () => {
+    await writeFile(join(directory, "corrupt.mp4"), "corrupt video");
+    await writeFile(join(directory, "valid.mp4"), "");
+    probe.mockRejectedValueOnce(new FileProbeError("Invalid data"));
+
+    const { project, projectFile, skipped } = await initProject(
+      directory,
+      probe,
+    );
+
+    expect(project.videos).toEqual([{ path: "valid.mp4", ...metadata }]);
+    expect(skipped).toEqual([{ path: "corrupt.mp4", reason: "Invalid data" }]);
+    expect(JSON.parse(await readFile(projectFile, "utf8"))).toEqual(project);
+  });
+
+  it("completes the scan when all videos are unreadable", async () => {
+    await writeFile(join(directory, "corrupt.mp4"), "corrupt video");
+    probe.mockRejectedValue(new FileProbeError("Invalid data"));
+
+    const { project, projectFile, skipped } = await initProject(
+      directory,
+      probe,
+    );
+
+    expect(project.videos).toEqual([]);
+    expect(skipped).toEqual([{ path: "corrupt.mp4", reason: "Invalid data" }]);
+    expect(JSON.parse(await readFile(projectFile, "utf8"))).toEqual(project);
+  });
+
+  it("preserves an existing manifest after an unexpected probe failure", async () => {
     await writeFile(join(directory, "clip.mp4"), "");
     const { projectFile } = await initProject(directory, probe);
     const original = await readFile(projectFile, "utf8");
-    probe.mockRejectedValue(new Error("Cannot read video"));
+    await writeFile(join(directory, "broken.mp4"), "");
+    probe.mockRejectedValueOnce(new FileProbeError("Invalid data"));
+    probe.mockRejectedValueOnce(new Error("ffprobe unavailable"));
 
     await expect(initProject(directory, probe)).rejects.toThrow(
-      "Cannot read video",
+      "ffprobe unavailable",
     );
     expect(await readFile(projectFile, "utf8")).toBe(original);
   });
 
-  it("leaves no manifest when the first probe fails", async () => {
+  it("leaves no manifest when the first probe fails unexpectedly", async () => {
     await writeFile(join(directory, "clip.mp4"), "");
-    probe.mockRejectedValue(new Error("Cannot read video"));
+    probe.mockRejectedValue(new Error("ffprobe unavailable"));
 
     await expect(initProject(directory, probe)).rejects.toThrow(
-      "Cannot read video",
+      "ffprobe unavailable",
     );
     await expect(
       access(join(directory, ".agentcut", "project.json")),
