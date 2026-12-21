@@ -246,6 +246,30 @@ describe("editing tools with a mocked media engine", () => {
     });
   });
 
+  it.each([
+    { resolution: "0x720" },
+    { resolution: "1279x720" },
+    { resolution: "hd" },
+    { fps: "0" },
+    { fps: "24/0" },
+    { fps: "25,scale=1:1" },
+    { fps: -5 },
+  ])(
+    "rejects invalid concat settings %j before rendering",
+    async (settings) => {
+      const context = await loadProjectContext(directory);
+      await expect(
+        createToolRegistry(engine)
+          .get("concat")
+          .run(
+            { inputs: ["first clip.mp4", "second.mp4"], ...settings },
+            context,
+          ),
+      ).rejects.toThrow();
+      expect(engine.concat).not.toHaveBeenCalled();
+    },
+  );
+
   it("rejects too few or missing concat inputs and leaves partial renders unpublished", async () => {
     const context = await loadProjectContext(directory);
     const tool = createToolRegistry(engine).get("concat");

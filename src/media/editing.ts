@@ -6,6 +6,8 @@ export interface TrimRequest {
 }
 
 export interface ConcatRequest {
+  resolution?: { width: number; height: number };
+  fps?: string;
   inputs: string[];
   output: string;
 }

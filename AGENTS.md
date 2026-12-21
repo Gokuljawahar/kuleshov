@@ -22,7 +22,7 @@ Use Node.js 20 or newer (20.19+ for development tooling), with FFmpeg and ffprob
 - `npm run dev -- doctor` runs the CLI directly from TypeScript.
 - `npm run build` compiles the CLI to `dist/`.
 - `node dist/cli.js doctor` runs the compiled CLI. In a footage folder, run `node /path/to/kuleshov/dist/cli.js init --json`.
-- From a footage folder, run `node /path/to/kuleshov/dist/cli.js trim "clip.mp4" --start 00:00:01 --end 5 --json` or `node /path/to/kuleshov/dist/cli.js concat "clip1.mp4" "clip2.mp4" --output renders/joined.mp4 --json`. Renders default to `renders/`, and existing outputs require `--force`.
+- From a footage folder, run `node /path/to/kuleshov/dist/cli.js trim "clip.mp4" --start 00:00:01 --end 5 --json` or `node /path/to/kuleshov/dist/cli.js concat "clip1.mp4" "clip2.mp4" --output renders/joined.mp4 --json`. Concat uses the largest input by pixel count and the highest frame rate. Override either with `--resolution 1920x1080` or `--fps 24`. Renders default to `renders/`, and existing outputs require `--force`.
 - `npm test` runs Vitest, including real FFmpeg/ffprobe integration tests that generate footage and verify trim and concat output durations when the executables are installed.
 - `npm run lint` runs ESLint, `npm run typecheck` checks TypeScript, and `npm run format` formats files using Prettier.
 

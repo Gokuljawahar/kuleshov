@@ -23,6 +23,7 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
     size: string,
     codec: string,
     audio = false,
+    rate = 10,
   ): Promise<void> {
     await runExecutable(
       "ffmpeg",
@@ -33,7 +34,7 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
         "-f",
         "lavfi",
         "-i",
-        `testsrc=size=${size}:rate=10`,
+        `testsrc=size=${size}:rate=${rate}`,
         ...(audio
           ? ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100"]
           : []),
@@ -77,7 +78,7 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
         "-v",
         "error",
         "-show_entries",
-        "format=duration:stream=codec_type,codec_name,width,height,nb_frames,start_time",
+        "format=duration:stream=codec_type,codec_name,width,height,nb_frames,start_time,avg_frame_rate",
         "-of",
         "json",
         "-i",
@@ -224,6 +225,36 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
       output: normalized.output,
     });
   }, 30_000);
+
+  it("keeps the largest canvas and fastest rate and honors overrides even on matching clips", async () => {
+    await generate("fast.mp4", "640x360", "mpeg4", false, 24);
+    await generate("large.mp4", "1280x720", "mpeg4", false, 12);
+    const joined = command(["concat", "fast.mp4", "large.mp4"]);
+    const full = await probe(joined.output);
+    expect(full.streams[0]).toMatchObject({
+      width: 1280,
+      height: 720,
+      avg_frame_rate: "24/1",
+    });
+    expect(Number(full.format.duration)).toBeCloseTo(6, 2);
+    const resized = command([
+      "concat",
+      first,
+      second,
+      "--resolution",
+      "320x180",
+      "--fps",
+      "24000/1001",
+    ]);
+    expect(resized.mode).toBe("normalize");
+    const preview = await probe(resized.output);
+    expect(preview.streams[0]).toMatchObject({
+      width: 320,
+      height: 180,
+      avg_frame_rate: "24000/1001",
+    });
+    expect(Number(preview.format.duration)).toBeCloseTo(6, 1);
+  }, 30000);
 
   it("rejects invalid ranges and missing inputs without publishing history", async () => {
     expect(

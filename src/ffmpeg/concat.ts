@@ -76,14 +76,44 @@ async function copyConcat(
   }
 }
 
-function frameRate(info: EditMediaInfo): string {
+function frameRate(
+  info: EditMediaInfo,
+): { rate: string; value: number } | undefined {
   for (const rate of [info.video.avg_frame_rate, info.video.r_frame_rate]) {
     if (!rate || !/^\d+\/\d+$/.test(rate)) continue;
     const [numerator, denominator] = rate.split("/").map(Number);
     if (numerator && denominator && Number.isFinite(numerator / denominator))
-      return rate;
+      return { rate, value: numerator / denominator };
   }
-  return "30";
+  return undefined;
+}
+
+function highestFrameRate(infos: EditMediaInfo[]): string {
+  let highest: ReturnType<typeof frameRate>;
+  for (const info of infos) {
+    const candidate = frameRate(info);
+    if (candidate && (!highest || candidate.value > highest.value))
+      highest = candidate;
+  }
+  return highest?.rate ?? "30";
+}
+
+function largestResolution(infos: EditMediaInfo[]): {
+  width: number;
+  height: number;
+} {
+  const { video } = infos.reduce((best, current) => {
+    const a = best.video;
+    const b = current.video;
+    const difference = b.width * b.height - a.width * a.height;
+    return difference > 0 || (difference === 0 && b.width > a.width)
+      ? current
+      : best;
+  });
+  return {
+    width: Math.ceil(video.width / 2) * 2,
+    height: Math.ceil(video.height / 2) * 2,
+  };
 }
 
 async function normalizeConcat(
@@ -92,12 +122,8 @@ async function normalizeConcat(
   durationSeconds: number,
   options?: MediaExecutionOptions,
 ): Promise<void> {
-  const first = infos[0];
-  if (!first)
-    throw new MediaEditError("Concat requires at least two video inputs.");
-  const width = Math.ceil(first.video.width / 2) * 2;
-  const height = Math.ceil(first.video.height / 2) * 2;
-  const fps = frameRate(first);
+  const { width, height } = request.resolution ?? largestResolution(infos);
+  const fps = request.fps ?? highestFrameRate(infos);
   const hasAudio = infos.some((info) => Boolean(info.audio));
   const filters: string[] = [];
   const streams: string[] = [];
@@ -150,6 +176,8 @@ export async function concatVideos(
   }
   const duration = infos.reduce((sum, info) => sum + info.durationSeconds, 0);
   const copy =
+    !request.resolution &&
+    !request.fps &&
     request.inputs.every((filename) => !/[\r\n]/.test(filename)) &&
     canConcatCopy(infos, request.output);
   if (copy) await copyConcat(request, duration, options);

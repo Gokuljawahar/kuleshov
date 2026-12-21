@@ -37,13 +37,14 @@ All commands accept `--json` for a single machine-readable result on standard ou
 ```sh
 kuleshov trim "first clip.mp4" --start 00:00:02.500 --end 10
 kuleshov concat "first clip.mp4" "second clip.mp4" --output renders/joined.mp4 --json
+kuleshov concat wide.mp4 detail.mp4 --resolution 1920x1080 --fps 30000/1001
 ```
 
 Trim accepts non-negative seconds or `HH:MM:SS(.ms)`. The end time must be after the start and within the source duration. Cuts are accurate to the available video frame timestamps.
 
 - **Stream copy** preserves the encoded streams when copying the entire clip into a compatible container, or when both partial-cut boundaries are verified keyframes (or the end is EOF) and packet timing is safe. Partial cuts with audio, B-frames, or nonzero start timestamps are re-encoded to avoid unsafe packet boundaries.
 - **Re-encode** decodes and trims the requested range for other cuts. The result reports which mode was used and why.
-- **Concat** joins clips in the supplied order using stream copy when their stream parameters and output container are compatible. Otherwise it decodes and normalizes video to the first clip's dimensions (rounded up to even values), frame rate, and square pixels, preserving the aspect ratio with padding. When any input contains audio, it normalizes audio to stereo at 48 kHz and supplies silence for clips with no audio.
+- **Concat** joins clips in the supplied order using stream copy when their stream parameters and output container are compatible. For mixed streams, the clip with the most pixels sets the canvas (wider wins ties, dimensions round up to even). The highest reported average frame rate wins independently, using the nominal rate when needed and 30 fps if all rates are unknown. Scaling and padding fit each clip into that canvas with square pixels. Override either setting with `--resolution WIDTHxHEIGHT` (positive even dimensions) or `--fps` (positive integer, decimal or fraction). Either flag forces re-encoding. Upscaling and duplicating frames cannot recover missing detail. When any input contains audio, it normalizes audio to stereo at 48 kHz and supplies silence for clips with no audio.
 
 The editing tools use the primary video and first audio stream. Re-encoded MP4/MOV/MKV outputs use H.264 and AAC. WebM uses VP9 and Opus, and AVI uses MPEG-4 and MP3.
 

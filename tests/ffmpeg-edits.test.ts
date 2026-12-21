@@ -366,6 +366,41 @@ describe("FFmpeg editing modules", () => {
     expect(run.mock.calls[2]?.[2]).toEqual({ ...options, durationSeconds: 5 });
   });
 
+  it.each([
+    { options: {}, size: "640:360", rate: "30000/1001" },
+    { options: { fps: "29.97" }, size: "640:360", rate: "29.97" },
+    {
+      options: { resolution: { width: 320, height: 240 } },
+      size: "320:240",
+      rate: "30000/1001",
+    },
+  ])(
+    "chooses resolution and rate independently with $options",
+    async ({ options, size, rate }) => {
+      run
+        .mockResolvedValueOnce(metadata([{ ...video, avg_frame_rate: "0/0" }]))
+        .mockResolvedValueOnce(
+          metadata([
+            { ...video, width: 640, height: 360, avg_frame_rate: "24/1" },
+          ]),
+        )
+        .mockResolvedValueOnce(
+          metadata([{ ...video, avg_frame_rate: "30000/1001" }]),
+        )
+        .mockResolvedValueOnce("")
+        .mockResolvedValueOnce(metadata());
+      await concatVideos({
+        inputs: ["first.mp4", "largest.mp4", "fastest.mp4"],
+        output: "out.mp4",
+        ...options,
+      });
+      const args = run.mock.calls[3]?.[1] ?? [];
+      const filter = args[args.indexOf("-filter_complex") + 1];
+      expect(filter).toContain(`scale=${size}`);
+      expect(filter).toContain(`fps=${rate},`);
+    },
+  );
+
   it("removes the concat list after a failed stream-copy invocation", async () => {
     let listFile = "";
     run
