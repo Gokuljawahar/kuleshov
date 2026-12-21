@@ -28,7 +28,7 @@ describe("editing tools with a mocked media engine", () => {
   };
 
   beforeEach(async () => {
-    directory = await mkdtemp(join(tmpdir(), "agentcut-edits-"));
+    directory = await mkdtemp(join(tmpdir(), "kuleshov-edits-"));
     await writeFile(join(directory, "first clip.mp4"), "first source");
     await writeFile(join(directory, "second.mp4"), "second source");
     engine.trim.mockReset().mockImplementation(async ({ output }) => {
@@ -58,7 +58,7 @@ describe("editing tools with a mocked media engine", () => {
       {
         input: join(directory, "first clip.mp4"),
         output: expect.stringMatching(
-          /[\\/]\.agentcut-[^\\/]+[\\/]render\.mp4$/,
+          /[\\/]\.kuleshov-[^\\/]+[\\/]render\.mp4$/,
         ),
         startSeconds: 1.25,
         endSeconds: 2.5,
@@ -74,7 +74,7 @@ describe("editing tools with a mocked media engine", () => {
     ]);
     const history = JSON.parse(
       (
-        await readFile(join(directory, ".agentcut", "history.jsonl"), "utf8")
+        await readFile(join(directory, ".kuleshov", "history.jsonl"), "utf8")
       ).trim(),
     );
     expect(history).toEqual({
@@ -124,7 +124,7 @@ describe("editing tools with a mocked media engine", () => {
       error: "Trim end exceeds input duration.",
     });
     await expect(
-      access(join(directory, ".agentcut", "history.jsonl")),
+      access(join(directory, ".kuleshov", "history.jsonl")),
     ).rejects.toThrow();
     expect(await readdir(join(directory, "renders"))).toEqual([]);
   });
@@ -168,9 +168,9 @@ describe("editing tools with a mocked media engine", () => {
   });
 
   it("protects indexed footage even when it is not selected for this edit", async () => {
-    await mkdir(join(directory, ".agentcut"));
+    await mkdir(join(directory, ".kuleshov"));
     await writeFile(
-      join(directory, ".agentcut", "project.json"),
+      join(directory, ".kuleshov", "project.json"),
       JSON.stringify({
         name: "project",
         createdAt: "2026-01-01T00:00:00.000Z",
@@ -225,14 +225,14 @@ describe("editing tools with a mocked media engine", () => {
       {
         inputs: paths,
         output: expect.stringMatching(
-          /[\\/]\.agentcut-[^\\/]+[\\/]render\.mp4$/,
+          /[\\/]\.kuleshov-[^\\/]+[\\/]render\.mp4$/,
         ),
       },
       undefined,
     );
     expect(await readFile(output, "utf8")).toBe("concat output");
     const history = (
-      await readFile(join(directory, ".agentcut", "history.jsonl"), "utf8")
+      await readFile(join(directory, ".kuleshov", "history.jsonl"), "utf8")
     )
       .trim()
       .split("\n")
@@ -268,14 +268,14 @@ describe("editing tools with a mocked media engine", () => {
     ).resolves.toEqual({ ok: false, error: "FFmpeg failed" });
     expect(await readdir(join(directory, "renders"))).toEqual([]);
     await expect(
-      access(join(directory, ".agentcut", "history.jsonl")),
+      access(join(directory, ".kuleshov", "history.jsonl")),
     ).rejects.toThrow();
   });
 
   it("keeps the prior forced output when history cannot be recorded", async () => {
     const output = join(directory, "existing.mp4");
     await writeFile(output, "prior output");
-    await mkdir(join(directory, ".agentcut", "history.jsonl"), {
+    await mkdir(join(directory, ".kuleshov", "history.jsonl"), {
       recursive: true,
     });
     const context = await loadProjectContext(directory);
@@ -292,7 +292,7 @@ describe("editing tools with a mocked media engine", () => {
     expect(await readFile(output, "utf8")).toBe("prior output");
     expect(
       (await readdir(directory)).filter((name) =>
-        name.startsWith(".agentcut-"),
+        name.startsWith(".kuleshov-"),
       ),
     ).toEqual([]);
   });
@@ -310,7 +310,7 @@ describe("editing tools with a mocked media engine", () => {
       error: expect.stringContaining("--force"),
     });
     expect(
-      (await readFile(join(directory, ".agentcut", "history.jsonl"), "utf8"))
+      (await readFile(join(directory, ".kuleshov", "history.jsonl"), "utf8"))
         .trim()
         .split("\n"),
     ).toHaveLength(1);

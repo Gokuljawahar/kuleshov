@@ -21,7 +21,7 @@ const ffmpegMissing = Boolean(
 it.skipIf(ffmpegMissing)(
   "streams FFmpeg progress through registered CLI tools while JSON mode stays quiet",
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), "agentcut-runner-"));
+    const directory = await mkdtemp(join(tmpdir(), "kuleshov-runner-"));
     try {
       const input = join(directory, "test clip.mp4");
       await runExecutable(

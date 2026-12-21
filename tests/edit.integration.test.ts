@@ -87,7 +87,7 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
   }
 
   beforeEach(async () => {
-    directory = await mkdtemp(join(tmpdir(), "agentcut-edit-integration-"));
+    directory = await mkdtemp(join(tmpdir(), "kuleshov-edit-integration-"));
     await generate(first, "160x120", "mpeg4");
     await generate(second, "160x120", "mpeg4");
     await generate(different, "120x160", "libx264", true);
@@ -162,7 +162,7 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
     expect(source.error).toContain("overwrite source footage");
     expect(await readFile(join(directory, first))).toEqual(original);
     const history = (
-      await readFile(join(directory, ".agentcut", "history.jsonl"), "utf8")
+      await readFile(join(directory, ".kuleshov", "history.jsonl"), "utf8")
     )
       .trim()
       .split("\n")
@@ -213,7 +213,7 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
     expect(Number(mixed.format.duration)).toBeCloseTo(6, 1);
     expect(await readFile(join(directory, different))).toEqual(original);
     const history = (
-      await readFile(join(directory, ".agentcut", "history.jsonl"), "utf8")
+      await readFile(join(directory, ".kuleshov", "history.jsonl"), "utf8")
     )
       .trim()
       .split("\n")
@@ -242,7 +242,7 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
       access(join(directory, "renders", "first clip-trim-0s-4s.mp4")),
     ).rejects.toThrow();
     await expect(
-      access(join(directory, ".agentcut", "history.jsonl")),
+      access(join(directory, ".kuleshov", "history.jsonl")),
     ).rejects.toThrow();
   }, 30_000);
 });

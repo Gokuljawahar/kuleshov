@@ -209,7 +209,7 @@ export async function stageEdit(
   await checkOutput(output, protectedFiles, force);
   const parent = dirname(output);
   await mkdir(parent, { recursive: true });
-  const temporaryDirectory = await mkdtemp(join(parent, ".agentcut-"));
+  const temporaryDirectory = await mkdtemp(join(parent, ".kuleshov-"));
   const staged = join(temporaryDirectory, `render${extname(output)}`);
   let retainRecoveryFiles = false;
   try {

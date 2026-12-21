@@ -15,7 +15,7 @@ const toolsMissing = ["ffmpeg", "ffprobe"].some((tool) => {
 it.skipIf(toolsMissing)(
   "checks FFmpeg availability and indexes a two-second testsrc video in JSON and text",
   async () => {
-    const directory = await mkdtemp(join(tmpdir(), "agentcut-integration-"));
+    const directory = await mkdtemp(join(tmpdir(), "kuleshov-integration-"));
     try {
       await exec("ffmpeg", [
         "-hide_banner",
@@ -83,7 +83,7 @@ it.skipIf(toolsMissing)(
       expect(result.skipped[0].reason.length).toBeLessThanOrEqual(200);
       expect(
         JSON.parse(
-          await readFile(join(directory, ".agentcut", "project.json"), "utf8"),
+          await readFile(join(directory, ".kuleshov", "project.json"), "utf8"),
         ),
       ).toEqual(result.project);
 

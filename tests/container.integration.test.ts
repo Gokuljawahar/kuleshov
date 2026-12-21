@@ -30,7 +30,7 @@ it.skipIf(toolsMissing).each([
 ])(
   "re-encodes $input into a muxer-compatible $output",
   async ({ input, output, codec, pixelFormat, end }) => {
-    const directory = await mkdtemp(join(tmpdir(), "agentcut-muxer-"));
+    const directory = await mkdtemp(join(tmpdir(), "kuleshov-muxer-"));
     try {
       const source = join(directory, input);
       await runExecutable(

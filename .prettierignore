@@ -1,7 +1,7 @@
 dist/
 coverage/
 node_modules/
-**/.agentcut/
+**/.kuleshov/
 footage/
 renders/
 package-lock.json

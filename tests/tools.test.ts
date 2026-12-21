@@ -27,7 +27,7 @@ describe("registered tools using an injected media engine", () => {
   };
 
   beforeEach(async () => {
-    directory = await mkdtemp(join(tmpdir(), "agentcut-tools-"));
+    directory = await mkdtemp(join(tmpdir(), "kuleshov-tools-"));
     engine.checkAvailability.mockReset();
     engine.probeVideo.mockReset().mockResolvedValue(metadata);
   });
@@ -37,8 +37,8 @@ describe("registered tools using an injected media engine", () => {
   });
 
   it("checks engine availability even when the project manifest is invalid", async () => {
-    const projectFile = join(directory, ".agentcut", "project.json");
-    await mkdir(join(directory, ".agentcut"));
+    const projectFile = join(directory, ".kuleshov", "project.json");
+    await mkdir(join(directory, ".kuleshov"));
     await writeFile(projectFile, "invalid JSON");
     const context = await loadProjectContext(directory);
     expect(context.manifest.status).toBe("unavailable");
@@ -130,7 +130,7 @@ describe("registered tools using an injected media engine", () => {
   });
 
   it("indexes footage using the context and publishes the new manifest to it", async () => {
-    const metadataDirectory = join(directory, ".agentcut");
+    const metadataDirectory = join(directory, ".kuleshov");
     const projectFile = join(metadataDirectory, "project.json");
     await mkdir(metadataDirectory);
     const identity = {

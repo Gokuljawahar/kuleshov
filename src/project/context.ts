@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import type {
@@ -67,12 +74,57 @@ async function readManifest(projectFile: string): Promise<ManifestState> {
   }
 }
 
+export class ProjectMigrationError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "ProjectMigrationError";
+  }
+}
+
+async function directoryExists(path: string): Promise<boolean> {
+  try {
+    const entry = await lstat(path);
+    if (!entry.isDirectory()) {
+      throw new ProjectMigrationError(
+        `Expected a project directory at ${path}. Move the conflicting file or link and retry.`,
+      );
+    }
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      return false;
+    throw error;
+  }
+}
+
+async function migrateProject(
+  root: string,
+  destination: string,
+): Promise<void> {
+  const legacy = join(root, ".agentcut");
+  if (!(await directoryExists(legacy))) return;
+  if (await directoryExists(destination)) {
+    throw new ProjectMigrationError(
+      `Both ${legacy} and ${destination} exist. Back up and reconcile the project directories before retrying.`,
+    );
+  }
+  try {
+    await rename(legacy, destination);
+  } catch (cause) {
+    throw new ProjectMigrationError(
+      `Could not rename ${legacy} to ${destination}. Check folder permissions and retry.`,
+      { cause },
+    );
+  }
+}
+
 export async function loadProjectContext(
   directory: string,
   execution?: MediaExecutionOptions,
 ): Promise<ProjectContext> {
   const root = resolve(directory);
-  const metadataDirectory = join(root, ".agentcut");
+  const metadataDirectory = join(root, ".kuleshov");
+  await migrateProject(root, metadataDirectory);
   const projectFile = join(metadataDirectory, "project.json");
   return {
     root,

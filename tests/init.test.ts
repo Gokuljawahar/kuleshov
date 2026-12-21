@@ -23,7 +23,7 @@ describe("initProject", () => {
   const probe = vi.fn<(filename: string) => Promise<VideoMetadata>>();
 
   beforeEach(async () => {
-    directory = await mkdtemp(join(tmpdir(), "agentcut-unit-"));
+    directory = await mkdtemp(join(tmpdir(), "kuleshov-unit-"));
     probe.mockReset().mockResolvedValue(metadata);
   });
 
@@ -53,7 +53,7 @@ describe("initProject", () => {
       [join(directory, "first clip.mp4")],
       [join(directory, "second.MOV")],
     ]);
-    expect(projectFile).toBe(join(directory, ".agentcut", "project.json"));
+    expect(projectFile).toBe(join(directory, ".kuleshov", "project.json"));
     expect(JSON.parse(await readFile(projectFile, "utf8"))).toEqual(project);
   });
 
@@ -136,7 +136,7 @@ describe("initProject", () => {
       "ffprobe unavailable",
     );
     await expect(
-      access(join(directory, ".agentcut", "project.json")),
+      access(join(directory, ".kuleshov", "project.json")),
     ).rejects.toThrow();
   });
 

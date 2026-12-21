@@ -50,7 +50,7 @@ describe("FFmpeg editing modules", () => {
   let directory: string;
 
   beforeEach(async () => {
-    directory = await mkdtemp(join(tmpdir(), "agentcut-ffmpeg-unit-"));
+    directory = await mkdtemp(join(tmpdir(), "kuleshov-ffmpeg-unit-"));
     run.mockReset();
   });
 

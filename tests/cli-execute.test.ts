@@ -10,7 +10,7 @@ import type { ProjectContext } from "../src/project/context.js";
 describe("CLI execution", () => {
   let directory: string;
   beforeEach(async () => {
-    directory = await mkdtemp(join(tmpdir(), "agentcut-cli-unit-"));
+    directory = await mkdtemp(join(tmpdir(), "kuleshov-cli-unit-"));
   });
   afterEach(async () => {
     await rm(directory, { recursive: true, force: true });

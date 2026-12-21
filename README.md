@@ -26,9 +26,9 @@ Run the built CLI from the folder containing your footage, using the absolute pa
 node /path/to/kuleshov/dist/cli.js init --json
 ```
 
-The npm package and command are both named `kuleshov`. After installing the package locally, run `npx kuleshov doctor` or `npx kuleshov init`. Kuleshov keeps the original `.agentcut/` folder so existing projects retain their manifests and edit history.
+The npm package and command are both named `kuleshov`. After installing the package locally, run `npx kuleshov doctor` or `npx kuleshov init`. On first use, Kuleshov automatically renames the legacy project folder to `.kuleshov/`, preserving the manifest and edit history. If both folders exist, back them up and reconcile them before retrying.
 
-`init` scans regular video files in the current directory, using supported video extensions such as MP4, MOV, MKV, AVI, and WebM. It writes `.agentcut/project.json` with the project name, creation date, and a sorted list of relative video paths, durations in seconds, resolutions in pixels, and codecs. Unavailable durations are represented by `null`. Rerun `init` to refresh the list while preserving the project's name and creation date. Unreadable or corrupt files are skipped and reported with their relative paths and reasons (in the `skipped` array when using `--json`). A completed scan succeeds even when files are skipped. Unexpected errors, such as a missing ffprobe executable, leave the previous manifest intact.
+`init` scans regular video files in the current directory, using supported video extensions such as MP4, MOV, MKV, AVI, and WebM. It writes `.kuleshov/project.json` with the project name, creation date, and a sorted list of relative video paths, durations in seconds, resolutions in pixels, and codecs. Unavailable durations are represented by `null`. Rerun `init` to refresh the list while preserving the project's name and creation date. Unreadable or corrupt files are skipped and reported with their relative paths and reasons (in the `skipped` array when using `--json`). A completed scan succeeds even when files are skipped. Unexpected errors, such as a missing ffprobe executable, leave the previous manifest intact.
 
 All commands accept `--json` for a single machine-readable result on standard output, including errors. CLI exit code 0 indicates success (including an init scan that skips unreadable files). Exit code 1 indicates an unavailable dependency, invalid command or input, cancellation, or other execution failure. FFmpeg operations with a known input duration show an updating progress line on standard error in human mode. `--json` emits only the final result. Press Ctrl+C to cancel a running operation.
 
@@ -47,7 +47,7 @@ Trim accepts non-negative seconds or `HH:MM:SS(.ms)`. The end time must be after
 
 The editing tools use the primary video and first audio stream. Re-encoded MP4/MOV/MKV outputs use H.264 and AAC. WebM uses VP9 and Opus, and AVI uses MPEG-4 and MP3.
 
-Default renders are MP4 files under `renders/`, named for the input and trim range or the first concat input and clip count. `--output <file>` selects a different output path. An existing output requires `--force` to replace it. Selected inputs and indexed project footage are protected from overwrite, including file aliases. Successful edits append a JSON Lines record containing the timestamp, tool, input paths (and trim times if applicable), and final output path to `.agentcut/history.jsonl`.
+Default renders are MP4 files under `renders/`, named for the input and trim range or the first concat input and clip count. `--output <file>` selects a different output path. An existing output requires `--force` to replace it. Selected inputs and indexed project footage are protected from overwrite, including file aliases. Successful edits append a JSON Lines record containing the timestamp, tool, input paths (and trim times if applicable), and final output path to `.kuleshov/history.jsonl`.
 
 ## Architecture
 

@@ -20,7 +20,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 
 it("rolls back a partial history append and restores the prior forced output", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "agentcut-history-"));
+  const directory = await mkdtemp(join(tmpdir(), "kuleshov-history-"));
   const openMock = vi.mocked(open);
   try {
     const underlying =
@@ -29,7 +29,7 @@ it("rolls back a partial history append and restores the prior forced output", a
       );
     const sourcePath = join(directory, "input.mp4");
     const output = join(directory, "existing.mp4");
-    const metadataDirectory = join(directory, ".agentcut");
+    const metadataDirectory = join(directory, ".kuleshov");
     const historyFile = join(metadataDirectory, "history.jsonl");
     const prior =
       '{"tool":"trim","input":{"path":"previous"},"output":"previous.mp4","timestamp":"2026-01-01T00:00:00.000Z"}\n';
@@ -73,7 +73,7 @@ it("rolls back a partial history append and restores the prior forced output", a
     ).rejects.toThrow();
     expect(
       (await readdir(directory)).filter((name) =>
-        name.startsWith(".agentcut-"),
+        name.startsWith(".kuleshov-"),
       ),
     ).toEqual([]);
   } finally {

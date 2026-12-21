@@ -7,8 +7,8 @@ import { ToolRegistry, ToolRegistryError } from "../src/tools/registry.js";
 const root = resolve("test-project");
 const context: ProjectContext = {
   root,
-  metadataDirectory: join(root, ".agentcut"),
-  projectFile: join(root, ".agentcut", "project.json"),
+  metadataDirectory: join(root, ".kuleshov"),
+  projectFile: join(root, ".kuleshov", "project.json"),
   manifest: { status: "missing" },
 };
 
