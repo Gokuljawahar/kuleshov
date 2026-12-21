@@ -16,6 +16,8 @@ import { throwIfMediaCancelled } from "../media/media-engine.js";
 import type { ProjectContext } from "./context.js";
 import {
   commitWithHistory,
+  historyPath,
+  relativeHistoryInput,
   HistoryRollbackError,
   type HistoryInput,
 } from "./history.js";
@@ -207,6 +209,10 @@ export async function stageEdit(
     );
   const protectedFiles = await protectedSources(context, sources);
   await checkOutput(output, protectedFiles, force);
+  const record = {
+    ...relativeHistoryInput(context.root, history),
+    output: historyPath(context.root, output),
+  };
   const parent = dirname(output);
   await mkdir(parent, { recursive: true });
   const temporaryDirectory = await mkdtemp(join(parent, ".kuleshov-"));
@@ -223,7 +229,7 @@ export async function stageEdit(
     }
     await commitWithHistory(
       context,
-      { timestamp: new Date().toISOString(), ...history, output },
+      { timestamp: new Date().toISOString(), ...record },
       (stats) => {
         if (
           protectedFiles.some((source) => sameIdentity(stats, source.stats))

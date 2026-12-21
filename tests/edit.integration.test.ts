@@ -174,8 +174,8 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
       "trim",
     ]);
     expect(history[0]).toMatchObject({
-      input: { path: join(directory, first), start: 1, end: 2 },
-      output: copy.output,
+      input: { path: first, start: 1, end: 2 },
+      output: "renders/first clip-trim-1s-2s.mp4",
     });
   }, 30_000);
 
@@ -221,8 +221,8 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
       .map((line) => JSON.parse(line));
     expect(history.map((entry) => entry.tool)).toEqual(["concat", "concat"]);
     expect(history[1]).toMatchObject({
-      input: { paths: [join(directory, first), join(directory, different)] },
-      output: normalized.output,
+      input: { paths: [first, different] },
+      output: "normalized.mp4",
     });
   }, 30_000);
 

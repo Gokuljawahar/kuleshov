@@ -10,7 +10,7 @@ Kuleshov is a TypeScript CLI that lets coding agents edit video through FFmpeg.
 - `src/project/` manages per-invocation `ProjectContext`, manifest loading, staged output publication, source-file protections, and edit history.
 - `tests/` contains unit tests and generated-footage integration tests. Build output goes in `dist/`.
 
-The execution flow is CLI → ToolRegistry → Tool → MediaEngine → FfmpegEngine → FFmpeg/ffprobe. Pass project state and execution options through ProjectContext. Stage edits before publishing them and record successful operations in `.kuleshov/history.jsonl`. Never overwrite selected or indexed source footage.
+The execution flow is CLI → ToolRegistry → Tool → MediaEngine → FfmpegEngine → FFmpeg/ffprobe. Pass project state and execution options through ProjectContext. Stage edits before publishing them and record successful operations in `.kuleshov/history.jsonl` with project-relative, forward-slash paths. Never overwrite selected or indexed source footage.
 
 Milestones live in `docs/PROJECT_PLAN.md` and challenge evidence in `docs/evidence-pack/`. Keep footage, generated renders, `.kuleshov/` project state, and credentials out of Git.
 

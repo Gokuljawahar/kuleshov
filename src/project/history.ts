@@ -1,6 +1,6 @@
 import { constants, type BigIntStats } from "node:fs";
 import { lstat, mkdir, open, rm, type FileHandle } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { MediaEditError } from "../media/editing.js";
 import { throwIfMediaCancelled } from "../media/media-engine.js";
@@ -9,6 +9,36 @@ import type { ProjectContext } from "./context.js";
 export type HistoryInput =
   | { tool: "trim"; input: { path: string; start: number; end: number } }
   | { tool: "concat"; input: { paths: string[] } };
+
+export function historyPath(root: string, file: string): string {
+  if (!isAbsolute(file)) return file;
+  const path = relative(root, file);
+  if (isAbsolute(path)) {
+    throw new MediaEditError(
+      "Cannot store a relative history path across volumes. Use the same drive as the project for inputs and outputs.",
+    );
+  }
+  return path.split(sep).join("/");
+}
+
+export function relativeHistoryInput(
+  root: string,
+  entry: HistoryInput,
+): HistoryInput {
+  if (entry.tool === "trim") {
+    return {
+      tool: entry.tool,
+      input: { ...entry.input, path: historyPath(root, entry.input.path) },
+    };
+  }
+  return {
+    tool: entry.tool,
+    input: {
+      ...entry.input,
+      paths: entry.input.paths.map((path) => historyPath(root, path)),
+    },
+  };
+}
 
 type HistoryRecord = HistoryInput & { timestamp: string; output: string };
 

@@ -5,6 +5,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -80,10 +81,43 @@ describe("editing tools with a mocked media engine", () => {
     expect(history).toEqual({
       timestamp: expect.any(String),
       tool: "trim",
-      input: { path: join(directory, "first clip.mp4"), start: 1.25, end: 2.5 },
-      output,
+      input: { path: "first clip.mp4", start: 1.25, end: 2.5 },
+      output: "renders/first clip-trim-1.25s-2.5s.mp4",
     });
     expect(new Date(history.timestamp).toISOString()).toBe(history.timestamp);
+  });
+
+  it("keeps nested paths usable after moving a project with absolute CLI inputs and outputs", async () => {
+    const root = join(directory, "original");
+    const moved = join(directory, "moved");
+    await mkdir(join(root, "raw"), { recursive: true });
+    const input = join(root, "raw", "shot.mp4");
+    await writeFile(input, "camera original");
+    const output = join(root, "edits", "cut.mp4");
+    await expect(
+      createToolRegistry(engine)
+        .get("trim")
+        .run(
+          { input, output, start: 0, end: 2 },
+          await loadProjectContext(root),
+        ),
+    ).resolves.toMatchObject({ ok: true, output });
+    await rename(root, moved);
+    const history = await readFile(
+      join(moved, ".kuleshov", "history.jsonl"),
+      "utf8",
+    );
+    const entry = JSON.parse(history);
+    expect(entry).toMatchObject({
+      input: { path: "raw/shot.mp4" },
+      output: "edits/cut.mp4",
+    });
+    expect(await readFile(join(moved, entry.input.path), "utf8")).toBe(
+      "camera original",
+    );
+    expect(await readFile(join(moved, entry.output), "utf8")).toBe(
+      "trim output",
+    );
   });
 
   it.each([
@@ -241,8 +275,8 @@ describe("editing tools with a mocked media engine", () => {
     expect(history[1]).toEqual({
       timestamp: expect.any(String),
       tool: "concat",
-      input: { paths },
-      output,
+      input: { paths: ["second.mp4", "first clip.mp4"] },
+      output: "renders/concat-second-2-clips.mp4",
     });
   });
 

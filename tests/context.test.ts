@@ -58,6 +58,42 @@ describe("ProjectContext", () => {
     ).toBe("original history");
   });
 
+  it("converts legacy trim and concat paths while retaining extra fields and incomplete lines", async () => {
+    const legacy = join(directory, ".agentcut");
+    await mkdir(legacy);
+    const shot = join(directory, "raw", "shot.mp4");
+    const trim = {
+      tool: "trim",
+      timestamp: "2026-12-21",
+      input: { path: shot, start: 0, end: 1 },
+      output: join(directory, "cut.mp4"),
+    };
+    const concat = {
+      tool: "concat",
+      input: { paths: [shot, trim.output] },
+      output: join(directory, "renders", "out.mp4"),
+    };
+    await writeFile(
+      join(legacy, "history.jsonl"),
+      [JSON.stringify(trim), JSON.stringify(concat), "partial"].join("\n"),
+    );
+    const context = await loadProjectContext(directory);
+    const lines = (
+      await readFile(join(context.metadataDirectory, "history.jsonl"), "utf8")
+    ).split("\n");
+    expect(JSON.parse(lines[0] ?? "")).toEqual({
+      ...trim,
+      input: { ...trim.input, path: "raw/shot.mp4" },
+      output: "cut.mp4",
+    });
+    expect(JSON.parse(lines[1] ?? "")).toEqual({
+      tool: "concat",
+      input: { paths: ["raw/shot.mp4", "cut.mp4"] },
+      output: "renders/out.mp4",
+    });
+    expect(lines[2]).toBe("partial");
+  });
+
   it("leaves both project directories intact on a migration conflict", async () => {
     for (const folder of [".agentcut", ".kuleshov"]) {
       await mkdir(join(directory, folder));
