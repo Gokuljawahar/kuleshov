@@ -2,15 +2,24 @@
 
 ## Project Structure
 
-Video Edit CLI is a planned general-purpose AI editor for turning a folder of footage and an editing brief into a rendered video. Keep implementation in `src/`, tests in `tests/`, milestones in `docs/PROJECT_PLAN.md`, and challenge evidence in `docs/evidence-pack/`. Keep footage, generated previews, and credentials out of Git.
+agentcut is a TypeScript CLI that lets coding agents edit video through FFmpeg. Keep the entry point in `src/cli.ts`, commands in `src/commands/`, FFmpeg and ffprobe wrappers in `src/ffmpeg/`, and tests in `tests/`. Build output goes in `dist/`. Milestones live in `docs/PROJECT_PLAN.md` and challenge evidence in `docs/evidence-pack/`. Keep footage, generated previews, `.agentcut/` project state, and credentials out of Git.
 
 ## Build, Test, and Development Commands
 
-When adding tooling, document the exact commands to install dependencies, run locally, build, and test. Note the required runtime version and any setup needed to run the commands from a fresh checkout. Use the same test command locally and in continuous integration once CI is configured.
+Use Node.js 20 or newer (20.19+ for development tooling), with FFmpeg and ffprobe on PATH. Run these commands from the repository root.
+
+- `npm install` installs dependencies from the lockfile.
+- `npm run dev -- doctor` runs the CLI directly from TypeScript.
+- `npm run build` compiles the CLI to `dist/`.
+- `node dist/cli.js doctor` runs the compiled CLI. In a footage folder, run `node /path/to/agentcut/dist/cli.js init --json`.
+- `npm test` runs Vitest, including the generated-footage integration test when FFmpeg is installed.
+- `npm run lint` runs ESLint, `npm run typecheck` checks TypeScript, and `npm run format` formats files using Prettier.
+
+CI runs lint, typecheck, test, and build using these same commands. Keep these instructions current when adding tooling.
 
 ## Coding Style and Testing
 
-Follow the conventions of the chosen language and use the project's formatter and linter once configured. Keep names descriptive and consistent with nearby files. Add regression tests for behavior changes where practical. Name each test for the behavior it checks, including failure cases that callers need to handle. Document the test runner and any coverage threshold when configured.
+Use strict TypeScript, ESM imports with `.js` extensions for local modules, two-space indentation, and descriptive camelCase names. Follow ESLint and Prettier. Use Vitest files named `*.test.ts` and name tests for the behavior they check, including failure cases. Mock external calls in unit tests and use generated footage in integration tests. Coverage thresholds are pending.
 
 ## Commits and Pull Requests
 
@@ -18,4 +27,4 @@ Use short, imperative commit subjects such as `Add input validation`. Keep commi
 
 ## Agent Startup and Evidence
 
-Read this guide and the project plan at session start. Log each task's workshop stage, model, reasoning effort, rationale, and evidence in `docs/evidence-pack/model-effort-log.md`. Mark unavailable metadata as unknown. Add stage outcomes to the matching Evidence Pack file once the official names are supplied. Workshop-specific startup steps are pending the workshop notes.
+Read this guide and the project plan at session start. Every task must be logged in `docs/evidence-pack/model-effort-log.md` with its date, workshop stage, exact model, reasoning effort, rationale, and verification evidence. Mark unavailable metadata as unknown. Add stage outcomes to the matching Evidence Pack file once the official names are supplied. Workshop-specific startup steps are pending the workshop notes.
