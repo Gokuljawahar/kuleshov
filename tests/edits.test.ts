@@ -24,6 +24,7 @@ describe("editing tools with a mocked media engine", () => {
     checkAvailability: vi.fn<MediaEngine["checkAvailability"]>(),
     probeVideo: vi.fn<MediaEngine["probeVideo"]>(),
     trim: vi.fn<MediaEngine["trim"]>(),
+    concat: vi.fn<MediaEngine["concat"]>(),
   };
 
   beforeEach(async () => {
@@ -33,6 +34,10 @@ describe("editing tools with a mocked media engine", () => {
     engine.trim.mockReset().mockImplementation(async ({ output }) => {
       await writeFile(output, "trim output");
       return copied;
+    });
+    engine.concat.mockReset().mockImplementation(async ({ output }) => {
+      await writeFile(output, "concat output");
+      return { mode: "normalize", reason: "mock normalization" };
     });
   });
 
@@ -191,6 +196,105 @@ describe("editing tools with a mocked media engine", () => {
     expect(await readFile(join(directory, "second.mp4"), "utf8")).toBe(
       "second source",
     );
+  });
+
+  it("joins ordered inputs and appends a second operation to history", async () => {
+    const context = await loadProjectContext(directory);
+    const registry = createToolRegistry(engine);
+    await expect(
+      registry
+        .get("trim")
+        .run({ input: "first clip.mp4", start: 0, end: 1 }, context),
+    ).resolves.toMatchObject({ ok: true });
+    const output = join(directory, "renders", "concat-second-2-clips.mp4");
+    const paths = [
+      join(directory, "second.mp4"),
+      join(directory, "first clip.mp4"),
+    ];
+    await expect(
+      registry
+        .get("concat")
+        .run({ inputs: ["second.mp4", "first clip.mp4"] }, context),
+    ).resolves.toEqual({
+      ok: true,
+      mode: "normalize",
+      reason: "mock normalization",
+      output,
+    });
+    expect(engine.concat).toHaveBeenCalledWith(
+      {
+        inputs: paths,
+        output: expect.stringMatching(
+          /[\\/]\.agentcut-[^\\/]+[\\/]render\.mp4$/,
+        ),
+      },
+      undefined,
+    );
+    expect(await readFile(output, "utf8")).toBe("concat output");
+    const history = (
+      await readFile(join(directory, ".agentcut", "history.jsonl"), "utf8")
+    )
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(history).toHaveLength(2);
+    expect(history[1]).toEqual({
+      timestamp: expect.any(String),
+      tool: "concat",
+      input: { paths },
+      output,
+    });
+  });
+
+  it("rejects too few or missing concat inputs and leaves partial renders unpublished", async () => {
+    const context = await loadProjectContext(directory);
+    const tool = createToolRegistry(engine).get("concat");
+    await expect(
+      tool.run({ inputs: ["first clip.mp4"] }, context),
+    ).rejects.toThrow("at least two");
+    await expect(
+      tool.run({ inputs: ["first clip.mp4", "missing.mp4"] }, context),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: "Input file not found: missing.mp4",
+    });
+    expect(engine.concat).not.toHaveBeenCalled();
+    engine.concat.mockImplementationOnce(async ({ output }) => {
+      await writeFile(output, "incomplete");
+      throw new Error("FFmpeg failed");
+    });
+    await expect(
+      tool.run({ inputs: ["first clip.mp4", "second.mp4"] }, context),
+    ).resolves.toEqual({ ok: false, error: "FFmpeg failed" });
+    expect(await readdir(join(directory, "renders"))).toEqual([]);
+    await expect(
+      access(join(directory, ".agentcut", "history.jsonl")),
+    ).rejects.toThrow();
+  });
+
+  it("keeps the prior forced output when history cannot be recorded", async () => {
+    const output = join(directory, "existing.mp4");
+    await writeFile(output, "prior output");
+    await mkdir(join(directory, ".agentcut", "history.jsonl"), {
+      recursive: true,
+    });
+    const context = await loadProjectContext(directory);
+    const tool = createToolRegistry(engine).get("concat");
+    await expect(
+      tool.run(
+        { inputs: ["first clip.mp4", "second.mp4"], output, force: true },
+        context,
+      ),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringContaining("History must be a regular file"),
+    });
+    expect(await readFile(output, "utf8")).toBe("prior output");
+    expect(
+      (await readdir(directory)).filter((name) =>
+        name.startsWith(".agentcut-"),
+      ),
+    ).toEqual([]);
   });
 
   it("allows only one non-forced concurrent publication to the same output", async () => {

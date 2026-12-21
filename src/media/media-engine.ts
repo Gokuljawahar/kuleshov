@@ -1,4 +1,4 @@
-import type { EditResult, TrimRequest } from "./editing.js";
+import type { ConcatRequest, EditResult, TrimRequest } from "./editing.js";
 
 export interface VideoMetadata {
   durationSeconds: number | null;
@@ -56,6 +56,10 @@ export interface MediaEngine {
   ): Promise<VideoMetadata>;
   trim(
     request: TrimRequest,
+    options?: MediaExecutionOptions,
+  ): Promise<EditResult>;
+  concat(
+    request: ConcatRequest,
     options?: MediaExecutionOptions,
   ): Promise<EditResult>;
 }

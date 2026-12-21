@@ -5,8 +5,13 @@ export interface TrimRequest {
   endSeconds: number;
 }
 
+export interface ConcatRequest {
+  inputs: string[];
+  output: string;
+}
+
 export interface EditResult {
-  mode: "copy" | "reencode";
+  mode: "copy" | "reencode" | "normalize";
   reason: string;
 }
 

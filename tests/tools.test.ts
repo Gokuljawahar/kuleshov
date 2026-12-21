@@ -23,6 +23,7 @@ describe("registered tools using an injected media engine", () => {
     checkAvailability: vi.fn<MediaEngine["checkAvailability"]>(),
     probeVideo: vi.fn<MediaEngine["probeVideo"]>(),
     trim: vi.fn<MediaEngine["trim"]>(),
+    concat: vi.fn<MediaEngine["concat"]>(),
   };
 
   beforeEach(async () => {
@@ -52,6 +53,7 @@ describe("registered tools using an injected media engine", () => {
       "doctor",
       "init",
       "trim",
+      "concat",
     ]);
     const tool = registry.get("doctor");
 

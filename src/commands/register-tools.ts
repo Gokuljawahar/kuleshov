@@ -4,6 +4,7 @@ import { ToolRegistry } from "../tools/registry.js";
 import { registerDoctorTool } from "./doctor.js";
 import { registerInitTool } from "./init.js";
 import { registerTrimTool } from "./trim.js";
+import { registerConcatTool } from "./concat.js";
 
 export function createToolRegistry(
   engine: MediaEngine = new FfmpegEngine(),
@@ -12,5 +13,6 @@ export function createToolRegistry(
   registerDoctorTool(registry, engine);
   registerInitTool(registry, engine);
   registerTrimTool(registry, engine);
+  registerConcatTool(registry, engine);
   return registry;
 }

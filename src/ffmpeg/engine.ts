@@ -6,7 +6,12 @@ import {
   type MediaExecutionOptions,
   type VideoMetadata,
 } from "../media/media-engine.js";
-import type { EditResult, TrimRequest } from "../media/editing.js";
+import type {
+  ConcatRequest,
+  EditResult,
+  TrimRequest,
+} from "../media/editing.js";
+import { concatVideos } from "./concat.js";
 import { probeVideo } from "./probe.js";
 import { trimVideo } from "./trim.js";
 import { installHint, isMissingExecutable, runExecutable } from "./process.js";
@@ -64,5 +69,12 @@ export class FfmpegEngine implements MediaEngine {
     options?: MediaExecutionOptions,
   ): Promise<EditResult> {
     return trimVideo(request, options);
+  }
+
+  concat(
+    request: ConcatRequest,
+    options?: MediaExecutionOptions,
+  ): Promise<EditResult> {
+    return concatVideos(request, options);
   }
 }

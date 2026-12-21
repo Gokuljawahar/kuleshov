@@ -15,6 +15,8 @@ const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
   let directory: string;
   const first = "first clip.mp4";
+  const second = "second's clip.mp4";
+  const different = "different.mp4";
 
   async function generate(
     filename: string,
@@ -87,6 +89,8 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), "agentcut-edit-integration-"));
     await generate(first, "160x120", "mpeg4");
+    await generate(second, "160x120", "mpeg4");
+    await generate(different, "120x160", "libx264", true);
   }, 30_000);
 
   afterEach(async () => {
@@ -174,6 +178,53 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
     });
   }, 30_000);
 
+  it("joins matching clips and normalizes codec, resolution, and missing audio", async () => {
+    const original = await readFile(join(directory, different));
+    const copied = command(["concat", first, second]);
+    expect(copied).toMatchObject({ ok: true, mode: "copy" });
+    const same = await probe(copied.output);
+    expect(same.streams[0]).toMatchObject({
+      codec_name: "mpeg4",
+      width: 160,
+      height: 120,
+    });
+    expect(Number(same.format.duration)).toBeCloseTo(6, 2);
+
+    const normalized = command([
+      "concat",
+      first,
+      different,
+      "--output",
+      "normalized.mp4",
+    ]);
+    expect(normalized).toMatchObject({ ok: true, mode: "normalize" });
+    const mixed = await probe(normalized.output);
+    expect(mixed.streams).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          codec_name: "h264",
+          codec_type: "video",
+          width: 160,
+          height: 120,
+        }),
+        expect.objectContaining({ codec_name: "aac", codec_type: "audio" }),
+      ]),
+    );
+    expect(Number(mixed.format.duration)).toBeCloseTo(6, 1);
+    expect(await readFile(join(directory, different))).toEqual(original);
+    const history = (
+      await readFile(join(directory, ".agentcut", "history.jsonl"), "utf8")
+    )
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(history.map((entry) => entry.tool)).toEqual(["concat", "concat"]);
+    expect(history[1]).toMatchObject({
+      input: { paths: [join(directory, first), join(directory, different)] },
+      output: normalized.output,
+    });
+  }, 30_000);
+
   it("rejects invalid ranges and missing inputs without publishing history", async () => {
     expect(
       command(["trim", first, "--start", "2", "--end", "1"], 1).error,
@@ -184,6 +235,9 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
     expect(
       command(["trim", "missing.mp4", "--start", "0", "--end", "1"], 1).error,
     ).toContain("Input file not found");
+    expect(command(["concat", first, "missing.mp4"], 1).error).toContain(
+      "Input file not found",
+    );
     await expect(
       access(join(directory, "renders", "first clip-trim-0s-4s.mp4")),
     ).rejects.toThrow();

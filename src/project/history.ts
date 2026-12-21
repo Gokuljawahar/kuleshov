@@ -6,10 +6,9 @@ import { MediaEditError } from "../media/editing.js";
 import { throwIfMediaCancelled } from "../media/media-engine.js";
 import type { ProjectContext } from "./context.js";
 
-export type HistoryInput = {
-  tool: "trim";
-  input: { path: string; start: number; end: number };
-};
+export type HistoryInput =
+  | { tool: "trim"; input: { path: string; start: number; end: number } }
+  | { tool: "concat"; input: { paths: string[] } };
 
 type HistoryRecord = HistoryInput & { timestamp: string; output: string };
 
