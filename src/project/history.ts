@@ -40,7 +40,10 @@ export function relativeHistoryInput(
   };
 }
 
-type HistoryRecord = HistoryInput & { timestamp: string; output: string };
+type HistoryRecord = (
+  | HistoryInput
+  | { tool: "plan" | "undo"; input: { previous: number | null; version: number } }
+) & { timestamp: string; output: string };
 
 export class HistoryRollbackError extends AggregateError {
   constructor(errors: unknown[], message: string, cause: unknown) {

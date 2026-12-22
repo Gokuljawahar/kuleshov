@@ -1,0 +1,156 @@
+import { randomUUID } from "node:crypto";
+import {
+  link,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { join } from "node:path";
+import { z } from "zod";
+import type { ProjectContext } from "./context.js";
+import type { ConfirmationRequired } from "../tools/tool.js";
+import type { EditPlan } from "./edit-plan.js";
+import { commitWithHistory } from "./history.js";
+
+function missing(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+const versionId = z.int().positive();
+const selection = z.object({
+  tool: z.enum(["plan", "undo"]),
+  input: z.object({ version: versionId, previous: versionId.nullable() }),
+});
+const rendered = z.object({
+  tool: z.literal("render"),
+  input: z.object({ version: versionId }),
+});
+// The latest committed plan/undo history event is the current selection.
+export async function planState(
+  context: ProjectContext,
+): Promise<{ current: number | null; unrendered: boolean }> {
+  let history: string;
+  try {
+    history = await readFile(
+      join(context.metadataDirectory, "history.jsonl"),
+      "utf8",
+    );
+  } catch (error) {
+    if (missing(error)) return { current: null, unrendered: false };
+    throw error;
+  }
+  let current: number | null = null;
+  const renderedVersions = new Set<number>();
+  for (const line of history.split("\n")) {
+    if (!line.trim()) continue;
+    const record: unknown = JSON.parse(line);
+    const type = z.object({ tool: z.string() }).parse(record).tool;
+    if (type === "plan" || type === "undo")
+      current = selection.parse(record).input.version;
+    if (type === "render") {
+      const event = rendered.safeParse(record);
+      if (event.success) renderedVersions.add(event.data.input.version);
+    }
+  }
+  return {
+    current,
+    unrendered: current !== null && !renderedVersions.has(current),
+  };
+}
+export function versionPath(version: number): string {
+  return `.kuleshov/plans/${version}.json`;
+}
+export function confirmSelection(
+  current: number,
+  destination: string,
+  bytes: number,
+): ConfirmationRequired {
+  return {
+    ok: false,
+    status: "confirmation_required",
+    error: `Plan version ${current} has unrendered changes. Repeat with --confirm to change the current plan.`,
+    estimate: {
+      destination,
+      sourceMinutes: 0,
+      wallTimeSeconds: 0,
+      temporaryBytes: bytes,
+      outputBytes: bytes,
+      fees: "None (local plan metadata)",
+    },
+  };
+}
+
+export async function selectVersion(
+  context: ProjectContext,
+  tool: "plan" | "undo",
+  previous: number | null,
+  version: number,
+  publish: () => Promise<() => Promise<void>>,
+): Promise<void> {
+  await commitWithHistory(
+    context,
+    {
+      timestamp: new Date().toISOString(),
+      tool,
+      input: { previous, version },
+      output: versionPath(version),
+    },
+    () => {},
+    async () => {
+      if ((await planState(context)).current !== previous)
+        throw new Error(
+          "Current plan changed. Review the current version and retry.",
+        );
+      return publish();
+    },
+  );
+}
+
+export async function saveVersion(
+  context: ProjectContext,
+  plan: EditPlan,
+  confirm: boolean,
+  parent?: number | null,
+): Promise<{ ok: true; version: number } | ConfirmationRequired> {
+  const { current, unrendered } = await planState(context);
+  if (parent !== undefined && current !== parent)
+    throw new Error("Stale plan parent. Review the current version and retry.");
+  const dir = join(context.metadataDirectory, "plans");
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (error) {
+    if (!missing(error)) throw error;
+    names = [];
+  }
+  const version =
+    names.reduce(
+      (max, name) =>
+        /^\d+\.json$/.test(name)
+          ? Math.max(max, Number(name.slice(0, -5)))
+          : max,
+      0,
+    ) + 1;
+  const body =
+    JSON.stringify({ version, parent: current, ...plan }, null, 2) + "\n";
+  if (current !== null && unrendered && !confirm)
+    return confirmSelection(
+      current,
+      versionPath(version),
+      Buffer.byteLength(body),
+    );
+  await selectVersion(context, "plan", current, version, async () => {
+    await mkdir(dir, { recursive: true });
+    const staged = join(dir, randomUUID() + ".tmp"),
+      target = join(context.root, versionPath(version));
+    try {
+      await writeFile(staged, body, { flag: "wx" });
+      await link(staged, target);
+    } finally {
+      await rm(staged, { force: true });
+    }
+    return () => rm(target);
+  });
+  return { ok: true, version };
+}
