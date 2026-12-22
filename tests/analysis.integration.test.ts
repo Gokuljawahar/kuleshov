@@ -2,12 +2,21 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { runFfmpeg } from "../src/ffmpeg/runner.js";
 import { inspectEditMedia } from "../src/ffmpeg/edit-probe.js";
 import { createToolRegistry } from "../src/commands/register-tools.js";
 import { loadProjectContext } from "../src/project/context.js";
+import { recognize } from "../src/whisper/runner.js";
+vi.mock("../src/whisper/runner.js", () => ({ recognize: vi.fn() }));
 import { connect } from "../src/project/database.js";
+
+beforeEach(() => {
+  vi.stubEnv("KULESHOV_WHISPER_BIN", "missing-whisper-test-binary");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 it("indexes a hard cut and a silent gap and reuses all completed stages", async () => {
   const root = await mkdtemp(join(tmpdir(), "analysis-"));
@@ -92,7 +101,41 @@ it("indexes a hard cut and a silent gap and reuses all completed stages", async 
       expect(
         db.prepare("SELECT sum(attempts) AS attempts FROM jobs").get()
           ?.attempts,
-      ).toBe(6);
+      ).toBe(7);
+      vi.stubEnv("KULESHOV_WHISPER_BIN", process.execPath);
+      vi.stubEnv("KULESHOV_WHISPER_MODEL", join(root, "cut.mp4"));
+      vi.mocked(recognize).mockImplementationOnce(async (_bin, _model, wav) => {
+        const bytes = await readFile(wav);
+        expect(bytes.toString("ascii", 0, 4)).toBe("RIFF");
+        const fmt = bytes.indexOf("fmt ") + 8;
+        expect(bytes.readUInt16LE(fmt)).toBe(1);
+        expect(bytes.readUInt16LE(fmt + 2)).toBe(1);
+        expect(bytes.readUInt32LE(fmt + 4)).toBe(16000);
+        expect(bytes.readUInt16LE(fmt + 14)).toBe(16);
+        return {
+          result: { language: "en" },
+          transcription: [
+            { offsets: { from: 500, to: 800 }, text: "test speech" },
+          ],
+        };
+      });
+      expect(await index.run({ resume: true }, context)).toMatchObject({
+        done: 7,
+        skipped: 0,
+        failed: 0,
+      });
+      expect(
+        db
+          .prepare("SELECT start_us,end_us,text,confidence FROM transcripts")
+          .all(),
+      ).toEqual([
+        {
+          start_us: 500000,
+          end_us: 800000,
+          text: "test speech",
+          confidence: null,
+        },
+      ]);
     } finally {
       db.close();
     }

@@ -49,6 +49,7 @@ class IndexTool implements Tool<Input, Result> {
             done: 0,
             pending: 0,
             failed: 0,
+            skipped: 0,
             stages: stageCounts(),
           };
         throw new Error("Run init to create the project index.", {
@@ -88,11 +89,11 @@ export function registerIndexTool(registry: ToolRegistry): void {
             {
               stream: "stdout",
               text:
-                `Done: ${result.done}, pending: ${result.pending}, failed: ${result.failed}` +
+                `Done: ${result.done}, pending: ${result.pending}, failed: ${result.failed}, skipped: ${result.skipped}` +
                 Object.entries(result.stages ?? {})
                   .map(
                     ([name, c]) =>
-                      `\n${name}: ${c.done} done, ${c.pending} pending, ${c.failed} failed`,
+                      `\n${name}: ${c.done} done, ${c.pending} pending, ${c.failed} failed, ${c.skipped} skipped`,
                   )
                   .join(""),
             },

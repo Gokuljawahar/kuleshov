@@ -36,11 +36,28 @@ const migrations = [
   ),
 ];
 
+// SQLite requires rebuilding the parent table to widen its status CHECK.
+function allowSkippedJobs(db: DatabaseSync): void {
+  const triggers = db
+    .prepare(
+      "SELECT sql FROM sqlite_schema WHERE type='trigger' AND tbl_name='jobs'",
+    )
+    .all();
+  db.exec(`CREATE TABLE jobs_new(id INTEGER PRIMARY KEY, asset_version INTEGER NOT NULL REFERENCES asset_versions,
+    stage TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','running','done','failed','skipped')),
+    attempts INTEGER NOT NULL DEFAULT 0, error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    started_at TEXT, finished_at TEXT, UNIQUE(asset_version,stage));
+    INSERT INTO jobs_new SELECT * FROM jobs;
+    DROP TABLE jobs;
+    ALTER TABLE jobs_new RENAME TO jobs;`);
+  for (const trigger of triggers) db.exec(String(trigger.sql));
+}
+
 export function openIndex(path: string): DatabaseSync {
   const db = connect(path);
   try {
     db.exec(
-      "BEGIN IMMEDIATE; CREATE TABLE IF NOT EXISTS schema_version(version INTEGER PRIMARY KEY)",
+      "PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE; CREATE TABLE IF NOT EXISTS schema_version(version INTEGER PRIMARY KEY)",
     );
     const version = Number(
       db
@@ -50,10 +67,16 @@ export function openIndex(path: string): DatabaseSync {
     if (version > migrations.length)
       throw new Error("Index requires a newer Kuleshov version.");
     for (let i = version; i < migrations.length; i++) {
+      if (i === 6) allowSkippedJobs(db);
       db.exec(migrations[i]!);
       db.prepare("INSERT INTO schema_version VALUES (?)").run(i + 1);
     }
-    db.exec("COMMIT");
+    if (
+      version < migrations.length &&
+      db.prepare("PRAGMA foreign_key_check").get()
+    )
+      throw new Error("Invalid foreign key after index migration.");
+    db.exec("COMMIT; PRAGMA foreign_keys=ON");
     return db;
   } catch (error) {
     db.close();

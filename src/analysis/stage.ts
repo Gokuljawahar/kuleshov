@@ -15,6 +15,8 @@ export interface StageContext {
   durationUs: number;
 }
 
+export class StageSkipped extends Error {}
+
 export interface Stage {
   name: string;
   migration: string;

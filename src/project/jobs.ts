@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { setImmediate } from "node:timers/promises";
+import { detectWhisper } from "../whisper/detect.js";
+import { StageSkipped } from "../analysis/stage.js";
 import { stages } from "../analysis/catalog.js";
 import { dirname, join } from "node:path";
 import type { MediaExecutionOptions } from "../media/media-engine.js";
@@ -9,6 +11,7 @@ export interface JobCounts {
   done: number;
   pending: number;
   failed: number;
+  skipped: number;
 }
 
 export function jobCounts(db: DatabaseSync): JobCounts {
@@ -16,10 +19,11 @@ export function jobCounts(db: DatabaseSync): JobCounts {
     .prepare(
       `SELECT count(*) FILTER (WHERE status='done') AS done,
     count(*) FILTER (WHERE status IN ('queued','running')) AS pending,
-    count(*) FILTER (WHERE status='failed') AS failed FROM jobs`,
+    count(*) FILTER (WHERE status='failed') AS failed, count(*) FILTER (WHERE status='skipped') AS skipped FROM jobs`,
     )
     .get()!;
   return {
+    skipped: Number(row.skipped),
     done: Number(row.done),
     pending: Number(row.pending),
     failed: Number(row.failed),
@@ -30,7 +34,7 @@ export function stageCounts(db?: DatabaseSync): Record<string, JobCounts> {
   const counts: Record<string, JobCounts> = Object.fromEntries(
     ["probe", ...stages.map((s) => s.name)].map((name) => [
       name,
-      { done: 0, pending: 0, failed: 0 },
+      { done: 0, pending: 0, failed: 0, skipped: 0 },
     ]),
   );
   if (!db) return counts;
@@ -40,7 +44,11 @@ export function stageCounts(db?: DatabaseSync): Record<string, JobCounts> {
     )
     .all()) {
     const bucket =
-      row.status === "done" || row.status === "failed" ? row.status : "pending";
+      row.status === "done" ||
+      row.status === "failed" ||
+      row.status === "skipped"
+        ? row.status
+        : "pending";
     counts[String(row.stage)]![bucket] += Number(row.n);
   }
   return counts;
@@ -64,6 +72,13 @@ export async function runJobs(
         db.exec(
           "UPDATE jobs SET status='queued',error=NULL,finished_at=NULL WHERE status='failed'",
         );
+      if (resume) {
+        const whisper = detectWhisper(dirname(directory));
+        if (whisper.binary && whisper.model)
+          db.exec(
+            "UPDATE jobs SET status='queued',error=NULL,finished_at=NULL WHERE stage='transcribe' AND status='skipped'",
+          );
+      }
       const total = jobCounts(db).pending;
       let processed = 0;
       while (!options?.signal?.aborted) {
@@ -103,8 +118,9 @@ export async function runJobs(
         } catch (error) {
           db.exec("ROLLBACK TO stage_work; RELEASE stage_work");
           db.prepare(
-            "UPDATE jobs SET status='failed',error=?,finished_at=CURRENT_TIMESTAMP WHERE id=?",
+            "UPDATE jobs SET status=?,error=?,finished_at=CURRENT_TIMESTAMP WHERE id=?",
           ).run(
+            error instanceof StageSkipped ? "skipped" : "failed",
             error instanceof Error ? error.message : String(error),
             job.id!,
           );

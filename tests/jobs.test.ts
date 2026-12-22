@@ -19,10 +19,11 @@ it("recovers running jobs, finishes the active job on cancellation and skips don
         signal: controller.signal,
         onProgress: () => controller.abort(),
       }),
-    ).toEqual({ done: 2, pending: 1, failed: 0 });
+    ).toEqual({ done: 2, pending: 1, skipped: 0, failed: 0 });
     expect(await runJobs(dir, true)).toEqual({
       done: 3,
       pending: 0,
+      skipped: 0,
       failed: 0,
     });
     expect(

@@ -2,7 +2,63 @@ import { it, expect } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openIndex } from "../src/project/database.js";
+import { connect, openIndex } from "../src/project/database.js";
+
+it("retains job IDs, artifact links and enqueue triggers when upgrading the job status constraint", () => {
+  const dir = mkdtempSync(join(tmpdir(), "v6-"));
+  try {
+    const path = join(dir, "index.sqlite");
+    const old = connect(path);
+    try {
+      old.exec(`CREATE TABLE schema_version(version INTEGER PRIMARY KEY);
+        INSERT INTO schema_version VALUES(6);
+        CREATE TABLE asset_versions(id INTEGER PRIMARY KEY);
+        INSERT INTO asset_versions VALUES(1),(2);
+        CREATE TABLE jobs(id INTEGER PRIMARY KEY, asset_version INTEGER REFERENCES asset_versions, stage TEXT,
+          status TEXT DEFAULT 'queued' CHECK(status IN ('queued','running','done','failed')),
+          attempts INTEGER DEFAULT 0,error TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP,started_at TEXT,finished_at TEXT,
+          UNIQUE(asset_version,stage));
+        CREATE TRIGGER enqueue_proxy AFTER INSERT ON jobs WHEN NEW.stage='probe' BEGIN
+          INSERT INTO jobs(asset_version,stage) VALUES(NEW.asset_version,'proxy'); END;
+        INSERT INTO jobs(id,asset_version,stage,status,attempts) VALUES(22,1,'proxy','done',1);
+        CREATE TABLE artifacts(job INTEGER REFERENCES jobs);
+        INSERT INTO artifacts VALUES(22);`);
+    } finally {
+      old.close();
+    }
+    const db = openIndex(path);
+    try {
+      expect(
+        db
+          .prepare(
+            "SELECT status,attempts FROM artifacts JOIN jobs ON jobs.id=artifacts.job",
+          )
+          .get(),
+      ).toEqual({ status: "done", attempts: 1 });
+      expect(
+        db
+          .prepare("SELECT count(*) AS n FROM jobs WHERE stage='transcribe'")
+          .get()?.n,
+      ).toBe(2);
+      db.exec(
+        "INSERT INTO asset_versions VALUES(3); INSERT INTO jobs(asset_version,stage) VALUES(3,'probe')",
+      );
+      expect(
+        db
+          .prepare(
+            "SELECT stage FROM jobs WHERE asset_version=3 ORDER BY stage",
+          )
+          .all()
+          .map((s) => s.stage),
+      ).toEqual(["probe", "proxy", "transcribe"]);
+      expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 it("migrates an empty database and preserves existing rows on reopen", () => {
   const dir = mkdtempSync(join(tmpdir(), "index-"));
