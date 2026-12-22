@@ -1,0 +1,76 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { runCommand } from "../src/cli/execute.js";
+import { createToolRegistry } from "../src/commands/register-tools.js";
+import { createMcpServer } from "../src/mcp.js";
+
+const engine = {
+  checkAvailability: vi.fn(async () => ({
+    ok: true as const,
+    components: { ffmpeg: { available: true as const, version: "fixture" } },
+  })),
+  probeVideo: vi.fn(),
+  trim: vi.fn(),
+  concat: vi.fn(),
+};
+const registry = createToolRegistry(engine);
+let directory: string;
+let client: Client;
+let server: ReturnType<typeof createMcpServer>;
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), "kuleshov-mcp-"));
+  server = createMcpServer(registry, directory);
+  client = new Client({ name: "test", version: "1" });
+  const [caller, host] = InMemoryTransport.createLinkedPair();
+  await server.connect(host);
+  await client.connect(caller);
+});
+
+afterEach(async () => {
+  await client.close();
+  await server.close();
+  await rm(directory, { recursive: true, force: true });
+});
+
+it("lists registered tools and advertises boolean overwrite flags", async () => {
+  const { tools } = await client.listTools();
+  expect(tools.map((tool) => tool.name)).toEqual(registry.list().map((tool) => tool.name));
+  for (const tool of tools.filter(({ name }) => ["trim", "concat"].includes(name))) {
+    expect(tool.inputSchema.properties).toMatchObject({
+      confirm: { type: "boolean" },
+      force: { type: "boolean" },
+    });
+  }
+});
+
+it("returns the same doctor result through CLI JSON and MCP", async () => {
+  const tool = registry.get("doctor");
+  const cli = await runCommand(tool, directory, true, vi.fn(), tool.parseCliInput([], {}));
+  const mcp = await client.callTool({ name: "doctor", arguments: {} });
+  expect(mcp.structuredContent).toEqual(JSON.parse(cli.lines[0]!.text));
+  expect(mcp.structuredContent).toMatchObject({ ok: true, ffmpeg: { version: "fixture" } });
+  expect(mcp.isError).toBe(false);
+});
+
+it("validates trim inputs and returns an estimate before a forced overwrite", async () => {
+  await writeFile(join(directory, "source.mp4"), "source");
+  await writeFile(join(directory, "cut.mp4"), "previous");
+  const args = { input: "source.mp4", output: "cut.mp4", start: "0", end: "1", force: true };
+  const trim = (confirm: unknown) =>
+    client.callTool({ name: "trim", arguments: { ...args, confirm } });
+  expect((await trim("true")).structuredContent).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("confirm"),
+  });
+  expect((await trim(false)).structuredContent).toMatchObject({
+    status: "confirmation_required",
+    estimate: { destination: join(directory, "cut.mp4") },
+  });
+  expect(engine.trim).not.toHaveBeenCalled();
+  expect(await readFile(join(directory, "cut.mp4"), "utf8")).toBe("previous");
+});

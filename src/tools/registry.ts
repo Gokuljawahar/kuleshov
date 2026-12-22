@@ -16,7 +16,7 @@ interface CliArguments {
 
 interface CliPresentation<Result extends ToolResult> {
   text(result: Result): OutputLine[];
-  json?(result: Result): unknown;
+  json?(result: Result): object;
   cli?: CliArguments;
 }
 
@@ -39,6 +39,10 @@ function confirmationText(result: ConfirmationRequired): OutputLine[] {
 }
 
 export interface RegisteredTool extends Tool<unknown, ToolResult> {
+  runForJson(
+    input: unknown,
+    context: ProjectContext,
+  ): Promise<{ ok: boolean; value: Record<string, unknown> }>;
   readonly cli?: CliArguments;
   parseCliInput(
     positionals: string[],
@@ -74,6 +78,15 @@ export class ToolRegistry {
       context: ProjectContext,
     ): Promise<Result> => tool.run(tool.inputSchema.parse(input), context);
 
+    const runForJson = async (input: unknown, context: ProjectContext) => {
+      const result = await run(input, context);
+      const value: object =
+        result.status !== "confirmation_required" && presentation?.json
+          ? presentation.json(result)
+          : result;
+      return { ok: result.ok, value: { ...value } };
+    };
+
     this.tools.set(tool.name, {
       name: tool.name,
       description: tool.description,
@@ -94,28 +107,21 @@ export class ToolRegistry {
         return {};
       },
       run,
+      runForJson,
       async runForCli(input, context, json) {
-        const result = await run(input, context);
-        if (result.status === "confirmation_required") {
+        if (json || !presentation) {
+          const { ok, value } = await runForJson(input, context);
           return {
-            exitCode: 1,
-            lines: json
-              ? [{ stream: "stdout", text: JSON.stringify(result) }]
-              : confirmationText(result),
+            exitCode: ok ? 0 : 1,
+            lines: [{ stream: "stdout", text: JSON.stringify(value) }],
           };
         }
+        const result = await run(input, context);
         return {
           exitCode: result.ok ? 0 : 1,
           lines:
-            json || !presentation
-              ? [
-                  {
-                    stream: "stdout",
-                    text: JSON.stringify(
-                      presentation?.json ? presentation.json(result) : result,
-                    ),
-                  },
-                ]
+            result.status === "confirmation_required"
+              ? confirmationText(result)
               : presentation.text(result),
         };
       },

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { ZodError } from "zod";
+import { toolErrorMessage } from "./tools/error-message.js";
 import { runCommand } from "./cli/execute.js";
 import { createToolRegistry } from "./commands/register-tools.js";
 import type { CliOptions, ToolRegistry } from "./tools/registry.js";
@@ -12,6 +12,7 @@ function buildHelp(registry: ToolRegistry): string {
     "Usage: kuleshov <command> [--json]",
     "",
     "Commands:",
+    "  mcp     Start the local MCP server over stdio",
     ...tools.flatMap((tool) => [
       `  ${tool.name.padEnd(width)}  ${tool.description}`,
       ...(tool.cli ? [`    kuleshov ${tool.name} ${tool.cli.usage}`] : []),
@@ -45,6 +46,12 @@ async function main(args: string[]): Promise<number> {
       console.log(json ? JSON.stringify({ ok: true, help }) : help);
       return 0;
     }
+    if (command === "mcp") {
+      if (args.length !== 1) throw new Error("Usage: kuleshov mcp");
+      const { startStdioServer } = await import("./mcp.js");
+      await startStdioServer(registry, process.cwd());
+      return 0;
+    }
     const tool = registry.get(command);
     const toolValues = Object.fromEntries(
       Object.entries(values).filter(
@@ -65,17 +72,7 @@ async function main(args: string[]): Promise<number> {
     }
     return result.exitCode;
   } catch (error) {
-    const message =
-      error instanceof ZodError
-        ? error.issues
-            .map(
-              (issue) =>
-                `${issue.path.map(String).join(".")}: ${issue.message}`,
-            )
-            .join("\n")
-        : error instanceof Error
-          ? error.message
-          : String(error);
+    const message = toolErrorMessage(error);
     if (json) console.log(JSON.stringify({ ok: false, error: message }));
     else console.error(message);
     return 1;

@@ -1,0 +1,54 @@
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+  ToolSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+import { loadProjectContext } from "./project/context.js";
+import { toolErrorMessage } from "./tools/error-message.js";
+import type { ToolRegistry } from "./tools/registry.js";
+
+export function createMcpServer(registry: ToolRegistry, directory: string): Server {
+  const server = new Server(
+    { name: "kuleshov", version: "0.1.0" },
+    { capabilities: { tools: {} } },
+  );
+  server.setRequestHandler(ListToolsRequestSchema, () => ({
+    tools: registry.list().map(({ name, description, inputSchema }) =>
+      ToolSchema.parse({
+        name,
+        description,
+        inputSchema: z.toJSONSchema(inputSchema, { io: "input" }),
+      }),
+    ),
+  }));
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal }) => {
+    try {
+      const tool = registry.get(params.name);
+      const context = await loadProjectContext(directory, { signal });
+      const { ok, value } = await tool.runForJson(params.arguments ?? {}, context);
+      return {
+        content: [{ type: "text", text: JSON.stringify(value) }],
+        structuredContent: value,
+        isError: !ok,
+      };
+    } catch (error) {
+      const value = { ok: false, error: toolErrorMessage(error) };
+      return {
+        content: [{ type: "text", text: JSON.stringify(value) }],
+        structuredContent: value,
+        isError: true,
+      };
+    }
+  });
+  return server;
+}
+
+export async function startStdioServer(
+  registry: ToolRegistry,
+  directory: string,
+): Promise<void> {
+  await createMcpServer(registry, directory).connect(new StdioServerTransport());
+}
