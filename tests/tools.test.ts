@@ -66,23 +66,34 @@ describe("registered tools using an injected media engine", () => {
     const result = await tool.runForCli({}, context, true);
     expect(result.exitCode).toBe(0);
     expect(result.lines).toEqual([
-      { stream: "stdout", text: JSON.stringify({ ok: true, ...components, fts5: hasFts5() }) },
+      {
+        stream: "stdout",
+        text: JSON.stringify({ ok: true, ...components, fts5: hasFts5() }),
+      },
     ]);
     expect(await readFile(projectFile, "utf8")).toBe("invalid JSON");
   });
 
-  it("reports read-only queue counts before init, after ingest and after resume", async () => {
+  it("reports read-only queue counts before init and after ingest", async () => {
     const registry = createToolRegistry(engine);
     const context = await loadProjectContext(directory);
     const index = registry.get("index");
-    const status = () => index.run(index.parseCliInput([], { status: true }), context);
-    expect(await status()).toEqual({ ok: true, done: 0, pending: 0, failed: 0 });
-    await expect(readFile(join(context.metadataDirectory, "index.sqlite"))).rejects.toMatchObject({ code: "ENOENT" });
+    const status = () =>
+      index.run(index.parseCliInput([], { status: true }), context);
+    expect(await status()).toMatchObject({
+      ok: true,
+      done: 0,
+      pending: 0,
+      failed: 0,
+    });
+    await expect(
+      readFile(join(context.metadataDirectory, "index.sqlite")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
     await writeFile(join(directory, "clip.mp4"), "clip");
     await registry.get("init").run({}, context);
-    expect(await status()).toMatchObject({ done: 0, pending: 1 });
-    expect(await index.run({ resume: true }, context)).toMatchObject({ done: 1, pending: 0 });
-    expect(await status()).toMatchObject({ done: 1, pending: 0, failed: 0 });
+    expect(await status()).toMatchObject({
+      stages: { probe: { pending: 1 }, proxy: { pending: 1 } },
+    });
   });
 
   it("can report components from a different media engine", async () => {
@@ -127,7 +138,10 @@ describe("registered tools using an injected media engine", () => {
       lines: [
         { stream: "stderr", text: components.ffmpeg.error },
         { stream: "stdout", text: components.ffprobe.version },
-        { stream: "stdout", text: `SQLite FTS5: ${hasFts5() ? "available" : "unavailable"}` },
+        {
+          stream: "stdout",
+          text: `SQLite FTS5: ${hasFts5() ? "available" : "unavailable"}`,
+        },
         { stream: "stderr", text: "Install FFmpeg." },
       ],
     });

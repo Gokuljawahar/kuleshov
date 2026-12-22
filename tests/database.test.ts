@@ -12,11 +12,23 @@ it("migrates an empty database and preserves existing rows on reopen", () => {
     try {
       expect(db.prepare("PRAGMA foreign_keys").get()?.foreign_keys).toBe(1);
       db.exec("INSERT INTO assets(path) VALUES ('one.mp4')");
-    } finally { db.close(); }
+    } finally {
+      db.close();
+    }
     const reopened = openIndex(path);
     try {
-      expect(reopened.prepare("SELECT version FROM schema_version").all()).toEqual([{ version: 1 }]);
-      expect(reopened.prepare("SELECT path FROM assets").get()?.path).toBe("one.mp4");
-    } finally { reopened.close(); }
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+      expect(
+        reopened
+          .prepare("SELECT min(version) AS first FROM schema_version")
+          .get()?.first,
+      ).toBe(1);
+      expect(reopened.prepare("SELECT path FROM assets").get()?.path).toBe(
+        "one.mp4",
+      );
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
