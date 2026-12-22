@@ -28,7 +28,10 @@ export function createMcpServer(registry: ToolRegistry, directory: string): Serv
     try {
       const tool = registry.get(params.name);
       const context = await loadProjectContext(directory, { signal }, tool.name === "index" && params.arguments?.status === true);
-      const { ok, value } = await tool.runForJson(params.arguments ?? {}, context);
+      const { ok, value: result } = await tool.runForJson(params.arguments ?? {}, context);
+      const value = result.status === "confirmation_required" && typeof result.error === "string"
+        ? { ...result, error: result.error.replaceAll("--confirm", "confirm: true").replaceAll("--force", "force: true") }
+        : result;
       return {
         content: [{ type: "text", text: JSON.stringify(value) }],
         structuredContent: value,

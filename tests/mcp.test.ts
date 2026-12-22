@@ -1,6 +1,8 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -37,6 +39,20 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
+it("uses the project folder selected on the stdio command line", async () => {
+  const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: ["--import", import.meta.resolve("tsx"), cli, "mcp", "--project", directory],
+  });
+  const caller = new Client({ name: "stdio-test", version: "1" });
+  try {
+    await caller.connect(transport);
+    const result = await caller.callTool({ name: "init", arguments: {} });
+    expect(result.structuredContent).toMatchObject({ projectFile: join(directory, ".kuleshov", "project.json") });
+  } finally { await caller.close(); }
+});
+
 it("lists registered tools and advertises boolean overwrite flags", async () => {
   const { tools } = await client.listTools();
   expect(tools.map((tool) => tool.name)).toEqual(registry.list().map((tool) => tool.name));
@@ -69,6 +85,7 @@ it("validates trim inputs and returns an estimate before a forced overwrite", as
   });
   expect((await trim(false)).structuredContent).toMatchObject({
     status: "confirmation_required",
+    error: expect.stringContaining("confirm: true and force: true"),
     estimate: { destination: join(directory, "cut.mp4") },
   });
   expect(engine.trim).not.toHaveBeenCalled();

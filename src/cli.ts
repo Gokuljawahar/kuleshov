@@ -29,6 +29,7 @@ async function main(args: string[]): Promise<number> {
   try {
     const registry = createToolRegistry();
     const options: CliOptions = {
+      project: { type: "string" },
       json: { type: "boolean" },
       help: { type: "boolean" },
     };
@@ -47,9 +48,10 @@ async function main(args: string[]): Promise<number> {
       return 0;
     }
     if (command === "mcp") {
-      if (args.length !== 1) throw new Error("Usage: kuleshov mcp");
+      if (inputs.length || Object.keys(values).some(key => key !== "project") || values.project === "")
+        throw new Error("Usage: kuleshov mcp [--project <folder>]");
       const { startStdioServer } = await import("./mcp.js");
-      await startStdioServer(registry, process.cwd());
+      await startStdioServer(registry, typeof values.project === "string" ? values.project : process.cwd());
       return 0;
     }
     const tool = registry.get(command);

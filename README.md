@@ -36,13 +36,12 @@ All commands accept `--json` for a single machine-readable result on standard ou
 
 Run `npm run build` in the Kuleshov checkout. Add this entry to
 `~/.codex/config.toml`, adjusting the CLI path for your checkout and setting
-`cwd` to the footage folder you want to edit.
+`--project` to the footage folder you want to edit.
 
 ```toml
 [mcp_servers.kuleshov]
 command = "node"
-args = ["D:/codex_hackathon/dist/cli.js", "mcp"]
-cwd = "D:/path/to/footage"
+args = ["D:/codex_hackathon/dist/cli.js", "mcp", "--project", "D:/path/to/footage"]
 ```
 
 Open a new Codex session and ask it to call Kuleshov's `doctor` tool.
