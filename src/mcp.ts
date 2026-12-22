@@ -27,7 +27,7 @@ export function createMcpServer(registry: ToolRegistry, directory: string): Serv
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, { signal }) => {
     try {
       const tool = registry.get(params.name);
-      const context = await loadProjectContext(directory, { signal });
+      const context = await loadProjectContext(directory, { signal }, tool.name === "index" && params.arguments?.status === true);
       const { ok, value } = await tool.runForJson(params.arguments ?? {}, context);
       return {
         content: [{ type: "text", text: JSON.stringify(value) }],

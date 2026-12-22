@@ -88,10 +88,11 @@ async function readManifest(projectFile: string): Promise<ManifestState> {
 export async function loadProjectContext(
   directory: string,
   execution?: MediaExecutionOptions,
+  readOnly = false,
 ): Promise<ProjectContext> {
   const root = resolve(directory);
   const metadataDirectory = join(root, ".kuleshov");
-  await migrateProject(root, metadataDirectory);
+  if (!readOnly) await migrateProject(root, metadataDirectory);
   const projectFile = join(metadataDirectory, "project.json");
   return {
     root,
