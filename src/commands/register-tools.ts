@@ -1,3 +1,4 @@
+import { registerShotDetailsTools } from "./shot-details.js";
 import { registerSearchTool } from "./search.js";
 import { registerSetupTool } from "./setup.js";
 import { registerTagTool } from "./tag.js";
@@ -22,5 +23,6 @@ export function createToolRegistry(
   registerSetupTool(registry);
   registerTagTool(registry);
   registerSearchTool(registry);
+  registerShotDetailsTools(registry);
   return registry;
 }

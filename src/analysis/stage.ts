@@ -28,7 +28,7 @@ export function proxyPath(context: StageContext): string {
 }
 
 export async function renderArtifact(
-  context: StageContext,
+  context: Pick<StageContext, "directory" | "db" | "job">,
   kind: string,
   relative: string,
   args: string[],
