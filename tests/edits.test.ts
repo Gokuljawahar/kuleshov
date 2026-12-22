@@ -163,42 +163,128 @@ describe("editing tools with a mocked media engine", () => {
     expect(await readdir(join(directory, "renders"))).toEqual([]);
   });
 
-  it("protects source aliases and refuses existing output unless forced", async () => {
+  it("protects source aliases even with both overwrite flags", async () => {
     const context = await loadProjectContext(directory);
     const tool = createToolRegistry(engine).get("trim");
     const input = { input: "first clip.mp4", start: 0, end: 1 };
     await link(join(directory, "first clip.mp4"), join(directory, "alias.mp4"));
     for (const path of ["./first clip.mp4", "alias.mp4"]) {
       await expect(
-        tool.run({ ...input, output: path, force: true }, context),
+        tool.run(
+          { ...input, output: path, force: true, confirm: true },
+          context,
+        ),
       ).resolves.toMatchObject({
         ok: false,
         error: expect.stringContaining("overwrite source footage"),
       });
     }
-    const output = join(directory, "custom.mp4");
-    await writeFile(output, "previous output");
-    await expect(
-      tool.run({ ...input, output }, context),
-    ).resolves.toMatchObject({
-      ok: false,
-      error: expect.stringContaining("--force"),
-    });
     expect(engine.trim).not.toHaveBeenCalled();
-    expect(await readFile(output, "utf8")).toBe("previous output");
-    await expect(
-      tool.run({ ...input, output, force: true }, context),
-    ).resolves.toMatchObject({
-      ok: true,
-      output,
-    });
-    expect(await readFile(output, "utf8")).toBe("trim output");
     expect(await readFile(join(directory, "first clip.mp4"), "utf8")).toBe(
       "first source",
     );
     expect(await readFile(join(directory, "alias.mp4"), "utf8")).toBe(
       "first source",
     );
+  });
+
+  it.each([
+    {
+      name: "trim",
+      files: ["first clip.mp4"],
+      options: { start: "1", end: "31" },
+      minutes: 0.5,
+    },
+    {
+      name: "concat",
+      files: ["first clip.mp4", "second.mp4"],
+      options: {},
+      minutes: null,
+    },
+  ] as const)("requires confirmation and force for $name overwrites", async ({
+    name,
+    files,
+    options,
+    minutes,
+  }) => {
+    const context = await loadProjectContext(directory);
+    const tool = createToolRegistry(engine).get(name);
+    const output = join(directory, "custom.mp4");
+    await writeFile(output, "previous output");
+    const input = { ...options, output };
+    const request = tool.parseCliInput([...files], input);
+    const estimate = await tool.run(request, context);
+    expect(estimate).toMatchObject({
+      ok: false,
+      status: "confirmation_required",
+      estimate: {
+        destination: output,
+        sourceMinutes: minutes,
+        wallTimeSeconds: null,
+        temporaryBytes: null,
+        outputBytes: null,
+        fees: expect.stringContaining("None"),
+      },
+    });
+    const forced = tool.parseCliInput([...files], { ...input, force: true });
+    const json = await tool.runForCli(forced, context, true);
+    expect(json.exitCode).toBe(1);
+    expect(json.lines).toEqual([
+      { stream: "stdout", text: JSON.stringify(estimate) },
+    ]);
+    const text = await tool.runForCli(request, context, false);
+    const message = text.lines.map((line) => line.text).join("\n");
+    expect(message).toContain(output);
+    expect(message).toContain("--confirm");
+    expect(message).toContain("--force");
+    expect(message).toContain("unknown");
+
+    const confirmed = { ...input, confirm: true };
+    await expect(
+      tool.run(tool.parseCliInput([...files], confirmed), context),
+    ).resolves.toEqual({
+      ok: false,
+      error: expect.stringContaining("--force"),
+    });
+    expect(engine[name]).not.toHaveBeenCalled();
+    expect(engine.probeVideo).not.toHaveBeenCalled();
+    expect(await readFile(output, "utf8")).toBe("previous output");
+    await expect(access(context.metadataDirectory)).rejects.toThrow();
+
+    const approved = tool.parseCliInput([...files], {
+      ...confirmed,
+      force: true,
+    });
+    await expect(tool.run(approved, context)).resolves.toMatchObject({
+      ok: true,
+      output,
+    });
+    expect(engine[name]).toHaveBeenCalledOnce();
+    expect(await readFile(output, "utf8")).toBe(`${name} output`);
+  });
+
+  it("estimates a default concat overwrite from indexed durations without probing", async () => {
+    const registry = createToolRegistry(engine);
+    const context = await loadProjectContext(directory);
+    engine.probeVideo.mockResolvedValue({
+      durationSeconds: 30,
+      resolution: { width: 160, height: 120 },
+      codec: "h264",
+    });
+    await registry.get("init").run({}, context);
+    engine.probeVideo.mockClear();
+    await mkdir(join(directory, "renders"));
+    const destination = join(directory, "renders", "concat-second-2-clips.mp4");
+    await writeFile(destination, "existing");
+    const input = { inputs: ["second.mp4", "first clip.mp4"], confirm: false };
+    await expect(
+      registry.get("concat").run(input, context),
+    ).resolves.toMatchObject({
+      status: "confirmation_required",
+      estimate: { destination, sourceMinutes: 1 },
+    });
+    expect(engine.probeVideo).not.toHaveBeenCalled();
+    expect(engine.concat).not.toHaveBeenCalled();
   });
 
   it("protects indexed footage even when it is not selected for this edit", async () => {
@@ -219,6 +305,7 @@ describe("editing tools with a mocked media engine", () => {
         end: 1,
         output: "second.mp4",
         force: true,
+        confirm: true,
       },
       context,
     );
@@ -340,7 +427,12 @@ describe("editing tools with a mocked media engine", () => {
     const tool = createToolRegistry(engine).get("concat");
     await expect(
       tool.run(
-        { inputs: ["first clip.mp4", "second.mp4"], output, force: true },
+        {
+          inputs: ["first clip.mp4", "second.mp4"],
+          output,
+          force: true,
+          confirm: true,
+        },
         context,
       ),
     ).resolves.toMatchObject({
@@ -353,6 +445,24 @@ describe("editing tools with a mocked media engine", () => {
         name.startsWith(".kuleshov-"),
       ),
     ).toEqual([]);
+  });
+
+  it("keeps a file created during rendering when force was supplied alone", async () => {
+    const context = await loadProjectContext(directory);
+    const output = join(directory, "late.mp4");
+    engine.trim.mockImplementationOnce(async (request) => {
+      await writeFile(request.output, "new render");
+      await writeFile(output, "concurrent output");
+      return copied;
+    });
+    const input = { input: "second.mp4", start: 0, end: 1, output, force: true };
+    await expect(
+      createToolRegistry(engine).get("trim").run(input, context),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringContaining("--confirm"),
+    });
+    expect(await readFile(output, "utf8")).toBe("concurrent output");
   });
 
   it("allows only one non-forced concurrent publication to the same output", async () => {

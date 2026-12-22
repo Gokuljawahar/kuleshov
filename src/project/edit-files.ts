@@ -11,8 +11,10 @@ import {
   stat,
 } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
+import { z } from "zod";
 import { MediaEditError, type EditResult } from "../media/editing.js";
 import { throwIfMediaCancelled } from "../media/media-engine.js";
+import type { ConfirmationRequired } from "../tools/tool.js";
 import type { ProjectContext } from "./context.js";
 import {
   commitWithHistory,
@@ -93,7 +95,6 @@ async function protectedSources(
 async function checkOutput(
   output: string,
   sources: SourceFile[],
-  force: boolean,
 ): Promise<SourceFile | undefined> {
   if (
     sources.some(
@@ -128,12 +129,41 @@ async function checkOutput(
   if (!entry.isFile() || entry.isSymbolicLink()) {
     throw new MediaEditError(`Output must be a regular file: ${output}`);
   }
-  if (!force)
-    throw new MediaEditError(
-      `Output already exists: ${output}. Use --force to overwrite it.`,
-    );
   return existing;
 }
+
+const indexedDuration = z.object({
+  path: z.string(),
+  durationSeconds: z.number().nonnegative(),
+});
+
+function sourceMinutes(
+  context: ProjectContext,
+  history: HistoryInput,
+): number | null {
+  if (history.tool === "trim")
+    return (history.input.end - history.input.start) / 60;
+  if (context.manifest.status !== "loaded") return null;
+
+  const durations = new Map<string, number>();
+  for (const video of context.manifest.project.videos) {
+    const entry = indexedDuration.safeParse(video);
+    if (entry.success) {
+      const { path, durationSeconds } = entry.data;
+      durations.set(resolve(context.root, path), durationSeconds);
+    }
+  }
+  let seconds = 0;
+  for (const path of history.input.paths) {
+    const duration = durations.get(path);
+    if (duration === undefined) return null;
+    seconds += duration;
+  }
+  return seconds / 60;
+}
+
+const overwriteMessage =
+  "Output already exists. Use --confirm and --force to overwrite it.";
 
 async function exclusiveCopy(
   source: string,
@@ -173,10 +203,7 @@ async function publishOutput(
         "code" in error &&
         error.code === "EEXIST"
       ) {
-        throw new MediaEditError(
-          `Output already exists: ${output}. Use --force to overwrite it.`,
-          { cause: error },
-        );
+        throw new MediaEditError(overwriteMessage, { cause: error });
       }
       throw error;
     }
@@ -198,17 +225,33 @@ export async function stageEdit(
   context: ProjectContext,
   sources: SourceFile[],
   filename: string,
-  force: boolean,
+  { confirm, force }: { confirm?: boolean; force: boolean },
   history: HistoryInput,
   render: (output: string) => Promise<EditResult>,
-): Promise<EditResult & { output: string }> {
+): Promise<({ ok: true; output: string } & EditResult) | ConfirmationRequired> {
   const output = resolve(context.root, filename);
   if (!extname(output))
     throw new MediaEditError(
       "Output filename must include a video extension, such as .mp4.",
     );
   const protectedFiles = await protectedSources(context, sources);
-  await checkOutput(output, protectedFiles, force);
+  const original = await checkOutput(output, protectedFiles);
+  if (original && confirm !== true) {
+    return {
+      ok: false,
+      status: "confirmation_required",
+      error: overwriteMessage,
+      estimate: {
+        destination: output,
+        sourceMinutes: sourceMinutes(context, history),
+        wallTimeSeconds: null,
+        temporaryBytes: null,
+        outputBytes: null,
+        fees: "None (local FFmpeg)",
+      },
+    };
+  }
+  if (original && !force) throw new MediaEditError(overwriteMessage);
   const record = {
     ...relativeHistoryInput(context.root, history),
     output: historyPath(context.root, output),
@@ -238,7 +281,8 @@ export async function stageEdit(
         }
       },
       async (historyStats) => {
-        const existing = await checkOutput(output, protectedFiles, force);
+        const existing = await checkOutput(output, protectedFiles);
+        if (existing && !original) throw new MediaEditError(overwriteMessage);
         if (existing && sameIdentity(existing.stats, historyStats)) {
           throw new MediaEditError(
             "Output would overwrite the project history.",
@@ -252,7 +296,7 @@ export async function stageEdit(
         );
       },
     );
-    return { ...result, output };
+    return { ok: true, ...result, output };
   } catch (error) {
     if (error instanceof HistoryRollbackError) {
       retainRecoveryFiles = true;

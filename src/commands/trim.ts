@@ -48,11 +48,11 @@ export class TrimTool implements Tool<TrimInput, EditToolResult> {
           "renders",
           `${basename(source.path, extname(source.path))}-trim-${input.start}s-${input.end}s.mp4`,
         );
-      const result = await stageEdit(
+      return await stageEdit(
         context,
         [source],
         filename,
-        input.force,
+        input,
         {
           tool: "trim",
           input: { path: source.path, start: input.start, end: input.end },
@@ -68,7 +68,6 @@ export class TrimTool implements Tool<TrimInput, EditToolResult> {
             context.execution,
           ),
       );
-      return { ok: true, ...result };
     } catch (error) {
       return {
         ok: false,
@@ -85,7 +84,8 @@ export function registerTrimTool(
   registry.register(new TrimTool(engine), {
     text: editText,
     cli: {
-      usage: "<input> --start <time> --end <time> [--output <file>] [--force]",
+      usage:
+        "<input> --start <time> --end <time> [--output <file>] [--confirm] [--force]",
       options: {
         start: { type: "string" },
         end: { type: "string" },

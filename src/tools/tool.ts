@@ -1,7 +1,24 @@
 import { z } from "zod";
 import type { ProjectContext } from "../project/context.js";
 
-export type ToolResult = { ok: true } | { ok: false };
+export interface ConfirmationRequired {
+  ok: false;
+  status: "confirmation_required";
+  error: string;
+  estimate: {
+    destination: string;
+    sourceMinutes: number | null;
+    wallTimeSeconds: number | null;
+    temporaryBytes: number | null;
+    outputBytes: number | null;
+    fees: string | null;
+  };
+}
+
+export type ToolResult =
+  | { ok: true; status?: never }
+  | { ok: false; status?: never }
+  | ConfirmationRequired;
 
 export type ToolFailure = { ok: false; error: string };
 

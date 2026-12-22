@@ -135,7 +135,8 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
     expect(await readFile(join(directory, first))).toEqual(original);
 
     const rerun = command(["trim", first, "--start", "1", "--end", "2"], 1);
-    expect(rerun.error).toContain("--force");
+    expect(rerun.status).toBe("confirmation_required");
+    expect(rerun.estimate.destination).toBe(copy.output);
     const replaced = command([
       "trim",
       first,
@@ -143,6 +144,7 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
       "1",
       "--end",
       "2",
+      "--confirm",
       "--force",
     ]);
     expect(replaced.ok).toBe(true);

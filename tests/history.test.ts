@@ -57,7 +57,7 @@ it("rolls back a partial history append and restores the prior forced output", a
         context,
         [source],
         output,
-        true,
+        { force: true, confirm: true },
         { tool: "trim", input: { path: sourcePath, start: 0, end: 1 } },
         async (staged) => {
           await writeFile(staged, "new output");

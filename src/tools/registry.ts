@@ -1,5 +1,5 @@
 import type { ProjectContext } from "../project/context.js";
-import type { Tool, ToolResult } from "./tool.js";
+import type { ConfirmationRequired, Tool, ToolResult } from "./tool.js";
 
 export interface OutputLine {
   stream: "stdout" | "stderr";
@@ -23,6 +23,19 @@ interface CliPresentation<Result extends ToolResult> {
 export interface CliExecution {
   exitCode: 0 | 1;
   lines: OutputLine[];
+}
+
+function confirmationText(result: ConfirmationRequired): OutputLine[] {
+  const { estimate } = result;
+  return [
+    result.error,
+    `Destination: ${estimate.destination}`,
+    `Source minutes: ${estimate.sourceMinutes ?? "unknown"}`,
+    `Wall time (seconds): ${estimate.wallTimeSeconds ?? "unknown"}`,
+    `Temporary space (bytes): ${estimate.temporaryBytes ?? "unknown"}`,
+    `Output size (bytes): ${estimate.outputBytes ?? "unknown"}`,
+    `Fees: ${estimate.fees ?? "unknown"}`,
+  ].map((text) => ({ stream: "stderr", text }));
 }
 
 export interface RegisteredTool extends Tool<unknown, ToolResult> {
@@ -83,6 +96,14 @@ export class ToolRegistry {
       run,
       async runForCli(input, context, json) {
         const result = await run(input, context);
+        if (result.status === "confirmation_required") {
+          return {
+            exitCode: 1,
+            lines: json
+              ? [{ stream: "stdout", text: JSON.stringify(result) }]
+              : confirmationText(result),
+          };
+        }
         return {
           exitCode: result.ok ? 0 : 1,
           lines:

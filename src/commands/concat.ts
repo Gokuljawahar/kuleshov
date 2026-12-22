@@ -81,11 +81,11 @@ export class ConcatTool implements Tool<ConcatInput, EditToolResult> {
           `concat-${basename(first, extname(first))}-${inputs.length}-clips.mp4`,
         );
       const { resolution, fps } = input;
-      const result = await stageEdit(
+      return await stageEdit(
         context,
         sources,
         filename,
-        input.force,
+        input,
         { tool: "concat", input: { paths: inputs } },
         (output) =>
           this.engine.concat(
@@ -93,7 +93,6 @@ export class ConcatTool implements Tool<ConcatInput, EditToolResult> {
             context.execution,
           ),
       );
-      return { ok: true, ...result };
     } catch (error) {
       return {
         ok: false,
@@ -111,7 +110,7 @@ export function registerConcatTool(
     text: editText,
     cli: {
       usage:
-        "<inputs...> [--resolution <WIDTHxHEIGHT>] [--fps <rate>] [--output <file>] [--force]",
+        "<inputs...> [--resolution <WIDTHxHEIGHT>] [--fps <rate>] [--output <file>] [--confirm] [--force]",
       options: {
         ...outputOptions,
         resolution: { type: "string" },

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { OutputLine } from "../tools/registry.js";
-import type { ToolFailure } from "../tools/tool.js";
+import type { ConfirmationRequired, ToolFailure } from "../tools/tool.js";
 import type { EditResult } from "../media/editing.js";
 
 export const filenameSchema = z
@@ -9,11 +9,13 @@ export const filenameSchema = z
 export const outputFields = {
   output: filenameSchema.optional(),
   force: z.boolean().default(false),
+  confirm: z.boolean().optional(),
 };
 
 export const outputOptions = {
   output: { type: "string" },
   force: { type: "boolean" },
+  confirm: { type: "boolean" },
 } as const;
 
 export const timeSchema = z
@@ -39,7 +41,9 @@ export const timeSchema = z
   });
 
 export type EditToolResult =
-  ({ ok: true; output: string } & EditResult) | ToolFailure;
+  | ({ ok: true; output: string } & EditResult)
+  | ConfirmationRequired
+  | ToolFailure;
 
 export function editText(result: EditToolResult): OutputLine[] {
   if (!result.ok) return [{ stream: "stderr", text: result.error }];
