@@ -175,6 +175,72 @@ describe("registered tools using an injected media engine", () => {
     expect(JSON.parse(await readFile(projectFile, "utf8"))).toEqual(project);
   });
 
+  it("offers the privacy choice for new and legacy projects without assuming consent", async () => {
+    const tool = createToolRegistry(engine).get("init");
+    const context = await loadProjectContext(directory);
+    const prompt =
+      "Transcripts and keyframes may be shared with your agent. Raw footage never leaves the machine through Kuleshov.";
+    const result = await tool.runForCli({}, context, false);
+    expect(result.lines.at(-1)?.text).toContain(prompt);
+    const saved = JSON.parse(await readFile(context.projectFile, "utf8"));
+    expect(saved).not.toHaveProperty("privacy");
+    expect(saved).not.toHaveProperty("recipient");
+
+    const legacy = await loadProjectContext(directory);
+    const json = await tool.runForCli({}, legacy, true);
+    expect(JSON.parse(json.lines[0]!.text)).toMatchObject({
+      project: saved,
+      consentPrompt: expect.stringContaining(prompt),
+    });
+  });
+
+  it("retains a named recipient across refreshes and clears it on switching to local", async () => {
+    const tool = createToolRegistry(engine).get("init");
+    const context = await loadProjectContext(directory);
+    const choice = { privacy: "agent", recipient: "Codex" };
+    const input = tool.parseCliInput([], choice);
+    const result = await tool.runForCli(input, context, false);
+    expect(result.exitCode).toBe(0);
+    expect(result.lines.at(-1)?.text).toContain("Saved");
+    const refreshed = await loadProjectContext(directory);
+    await expect(tool.run({}, refreshed)).resolves.toMatchObject({
+      ok: true,
+      project: choice,
+    });
+    const saved = JSON.parse(await readFile(context.projectFile, "utf8"));
+    expect(saved).toMatchObject(choice);
+
+    await tool.run({ privacy: "local" }, refreshed);
+    const local = JSON.parse(await readFile(context.projectFile, "utf8"));
+    expect(local.privacy).toBe("local");
+    expect(local).not.toHaveProperty("recipient");
+    const reloaded = await loadProjectContext(directory);
+    const json = await tool.runForCli({}, reloaded, true);
+    expect(JSON.parse(json.lines[0]!.text)).not.toHaveProperty("consentPrompt");
+  });
+
+  it.each([
+    { privacy: "public" },
+    { privacy: "agent" },
+    { privacy: "agent", recipient: "  " },
+    { privacy: "local", recipient: "Codex" },
+    { recipient: "another client" },
+  ])("rejects invalid consent %j in init and the manifest", async (choice) => {
+    const tool = createToolRegistry(engine).get("init");
+    const context = await loadProjectContext(directory);
+    await expect(tool.run(choice, context)).rejects.toThrow();
+    await mkdir(context.metadataDirectory);
+    const manifest = {
+      name: "Test",
+      createdAt: "2026-12-22",
+      videos: [],
+      ...choice,
+    };
+    await writeFile(context.projectFile, JSON.stringify(manifest));
+    const loaded = await loadProjectContext(directory);
+    expect(loaded.manifest.status).toBe("unavailable");
+  });
+
   it("returns a typed failure without replacing the manifest after an unexpected engine error", async () => {
     await writeFile(join(directory, "clip.mp4"), "");
     const registry = createToolRegistry(engine);

@@ -12,14 +12,31 @@ export interface ProjectVideo extends VideoMetadata {
   path: string;
 }
 
-export interface Project {
+export const privacySchema = z
+  .object({
+    privacy: z.enum(["agent", "local"]).optional(),
+    recipient: z.string().trim().min(1).optional(),
+  })
+  .refine(
+    ({ privacy, recipient }) =>
+      (privacy === "agent") === (recipient !== undefined),
+    {
+      path: ["recipient"],
+      message:
+        "Use --privacy agent with --recipient <name>, or --privacy local alone.",
+    },
+  );
+
+export type ProjectPrivacy = z.infer<typeof privacySchema>;
+
+export interface Project extends ProjectPrivacy {
   name: string;
   createdAt: string;
   videos: ProjectVideo[];
 }
 
-// Init rebuilds stale video entries, so only the existing identity and array are required.
-const manifestSchema = z.object({
+// Init rebuilds stale video entries, so validate the array without its contents.
+const manifestSchema = privacySchema.safeExtend({
   name: z.string(),
   createdAt: z.string().refine((value) => Number.isFinite(Date.parse(value))),
   videos: z.array(z.unknown()),
