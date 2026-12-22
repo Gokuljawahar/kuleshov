@@ -1,4 +1,5 @@
 import { registerSetupTool } from "./setup.js";
+import { registerTagTool } from "./tag.js";
 import { FfmpegEngine } from "../ffmpeg/engine.js";
 import type { MediaEngine } from "../media/media-engine.js";
 import { ToolRegistry } from "../tools/registry.js";
@@ -18,5 +19,6 @@ export function createToolRegistry(
   registerConcatTool(registry, engine);
   registerIndexTool(registry);
   registerSetupTool(registry);
+  registerTagTool(registry);
   return registry;
 }
