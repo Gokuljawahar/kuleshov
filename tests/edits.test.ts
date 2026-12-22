@@ -25,6 +25,7 @@ describe("editing tools with a mocked media engine", () => {
     checkAvailability: vi.fn<MediaEngine["checkAvailability"]>(),
     probeVideo: vi.fn<MediaEngine["probeVideo"]>(),
     trim: vi.fn<MediaEngine["trim"]>(),
+    preview: vi.fn(),
     concat: vi.fn<MediaEngine["concat"]>(),
   };
 

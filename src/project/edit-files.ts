@@ -24,7 +24,7 @@ import {
   type HistoryInput,
 } from "./history.js";
 
-interface SourceFile {
+export interface SourceFile {
   path: string;
   canonicalPath: string;
   stats: BigIntStats;
@@ -141,6 +141,7 @@ function sourceMinutes(
   context: ProjectContext,
   history: HistoryInput,
 ): number | null {
+  if (history.tool === "render") return history.input.durationSeconds / 60;
   if (history.tool === "trim")
     return (history.input.end - history.input.start) / 60;
   if (context.manifest.status !== "loaded") return null;
@@ -221,14 +222,14 @@ async function publishOutput(
   };
 }
 
-export async function stageEdit(
+export async function stageEdit<T extends EditResult>(
   context: ProjectContext,
   sources: SourceFile[],
   filename: string,
   { confirm, force }: { confirm?: boolean; force: boolean },
   history: HistoryInput,
-  render: (output: string) => Promise<EditResult>,
-): Promise<({ ok: true; output: string } & EditResult) | ConfirmationRequired> {
+  render: (output: string) => Promise<T>,
+): Promise<({ ok: true; output: string } & T) | ConfirmationRequired> {
   const output = resolve(context.root, filename);
   if (!extname(output))
     throw new MediaEditError(
@@ -272,7 +273,11 @@ export async function stageEdit(
     }
     await commitWithHistory(
       context,
-      { timestamp: new Date().toISOString(), ...record },
+      {
+        timestamp: new Date().toISOString(),
+        ...record,
+        ...(history.tool === "render" && { preview: result }),
+      },
       (stats) => {
         if (
           protectedFiles.some((source) => sameIdentity(stats, source.stats))

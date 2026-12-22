@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { ProjectContext } from "./context.js";
 import type { ConfirmationRequired } from "../tools/tool.js";
-import type { EditPlan } from "./edit-plan.js";
+import { planSchema, type EditPlan } from "./edit-plan.js";
 import { commitWithHistory } from "./history.js";
 
 function missing(error: unknown): boolean {
@@ -26,10 +26,24 @@ const rendered = z.object({
   tool: z.literal("render"),
   input: z.object({ version: versionId }),
 });
+const previewReceipt = z.object({
+  input: z.object({ planHash: z.string() }),
+  preview: z.object({
+    durationSeconds: z.number().positive(),
+    elapsedSeconds: z.number().nonnegative(),
+    fingerprint: z.string(),
+  }),
+});
+type Receipt = z.infer<typeof previewReceipt>;
 // The latest committed plan/undo history event is the current selection.
 export async function planState(
   context: ProjectContext,
-): Promise<{ current: number | null; unrendered: boolean }> {
+): Promise<{
+  current: number | null;
+  unrendered: boolean;
+  previews: Map<number, Receipt>;
+}> {
+  const previews = new Map<number, Receipt>();
   let history: string;
   try {
     history = await readFile(
@@ -37,7 +51,7 @@ export async function planState(
       "utf8",
     );
   } catch (error) {
-    if (missing(error)) return { current: null, unrendered: false };
+    if (missing(error)) return { current: null, unrendered: false, previews };
     throw error;
   }
   let current: number | null = null;
@@ -50,11 +64,18 @@ export async function planState(
       current = selection.parse(record).input.version;
     if (type === "render") {
       const event = rendered.safeParse(record);
-      if (event.success) renderedVersions.add(event.data.input.version);
+      if (event.success) {
+        const version = event.data.input.version;
+        renderedVersions.add(version);
+        previews.delete(version);
+        const receipt = previewReceipt.safeParse(record);
+        if (receipt.success) previews.set(version, receipt.data);
+      }
     }
   }
   return {
     current,
+    previews,
     unrendered: current !== null && !renderedVersions.has(current),
   };
 }
@@ -153,4 +174,17 @@ export async function saveVersion(
     return () => rm(target);
   });
   return { ok: true, version };
+}
+
+export async function readPlanVersion(
+  context: ProjectContext,
+  version: number,
+): Promise<EditPlan & { version: number; parent: number | null }> {
+  const body = await readFile(join(context.root, versionPath(version)), "utf8");
+  return planSchema
+    .extend({
+      version: z.literal(version),
+      parent: z.int().positive().lt(version).nullable(),
+    })
+    .parse(JSON.parse(body));
 }

@@ -8,7 +8,11 @@ import type { ProjectContext } from "./context.js";
 
 export type HistoryInput =
   | { tool: "trim"; input: { path: string; start: number; end: number } }
-  | { tool: "concat"; input: { paths: string[] } };
+  | { tool: "concat"; input: { paths: string[] } }
+  | {
+      tool: "render";
+      input: { version: number; planHash: string; durationSeconds: number };
+    };
 
 export function historyPath(root: string, file: string): string {
   if (!isAbsolute(file)) return file;
@@ -25,6 +29,7 @@ export function relativeHistoryInput(
   root: string,
   entry: HistoryInput,
 ): HistoryInput {
+  if (entry.tool === "render") return entry;
   if (entry.tool === "trim") {
     return {
       tool: entry.tool,
@@ -62,13 +67,10 @@ async function acquireLock(
     try {
       return await open(path, "wx");
     } catch (error) {
-      if (!(
-        error instanceof Error &&
-        "code" in error &&
-        error.code === "EEXIST"
-      )) {
-        throw error;
-      }
+      if (!(error instanceof Error && "code" in error)) throw error;
+      // Windows can briefly deny creation while the prior lock is pending deletion.
+      const pendingDeletion = process.platform === "win32" && error.code === "EPERM";
+      if (error.code !== "EEXIST" && !pendingDeletion) throw error;
       if (Date.now() >= deadline) {
         throw new MediaEditError(
           `Could not acquire the project history lock: ${path}. Retry once the other edit finishes.`,

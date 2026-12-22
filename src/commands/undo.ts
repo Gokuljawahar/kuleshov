@@ -1,11 +1,9 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { z } from "zod";
 import type { ProjectContext } from "../project/context.js";
-import { planSchema } from "../project/edit-plan.js";
 import {
   confirmSelection,
   planState,
+  readPlanVersion,
   selectVersion,
   versionPath,
 } from "../project/plan-versions.js";
@@ -19,19 +17,6 @@ type Result =
   | { ok: true; version: number; previous: number }
   | ToolFailure
   | ConfirmationRequired;
-async function readParent(
-  context: ProjectContext,
-  version: number,
-): Promise<number | null> {
-  const body = await readFile(join(context.root, versionPath(version)), "utf8");
-  const stored = planSchema
-    .extend({
-      version: z.literal(version),
-      parent: z.int().positive().lt(version).nullable(),
-    })
-    .parse(JSON.parse(body));
-  return stored.parent;
-}
 class UndoTool implements Tool<Input, Result> {
   readonly name = "undo";
   readonly description =
@@ -45,13 +30,13 @@ class UndoTool implements Tool<Input, Result> {
           ok: false,
           error: "No current plan. Save a plan before using undo.",
         };
-      const parent = await readParent(context, current);
+      const { parent } = await readPlanVersion(context, current);
       if (parent === null)
         return {
           ok: false,
           error: `Plan version ${current} has no earlier version.`,
         };
-      await readParent(context, parent);
+      await readPlanVersion(context, parent);
       if (unrendered && !input.confirm)
         return confirmSelection(current, versionPath(parent), 0);
       // The history event itself selects the parent. No revision file needs to change.

@@ -1,4 +1,9 @@
-import type { ConcatRequest, EditResult, TrimRequest } from "./editing.js";
+import type {
+  ConcatRequest,
+  EditResult,
+  PreviewRequest,
+  TrimRequest,
+} from "./editing.js";
 
 export interface VideoMetadata {
   durationSeconds: number | null;
@@ -47,6 +52,10 @@ export type EngineAvailability<
   | { ok: false; components: Components; installHint: string };
 
 export interface MediaEngine {
+  preview(
+    request: PreviewRequest,
+    options?: MediaExecutionOptions,
+  ): Promise<number>;
   checkAvailability(
     options?: MediaExecutionOptions,
   ): Promise<EngineAvailability>;

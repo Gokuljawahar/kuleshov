@@ -23,3 +23,13 @@ export class MediaEditError extends Error {
     this.name = "MediaEditError";
   }
 }
+
+export interface PreviewClip {
+  path: string;
+  inUs: number;
+  outUs: number;
+}
+export interface PreviewRequest {
+  clips: PreviewClip[];
+  output: string;
+}
