@@ -47,5 +47,6 @@ export async function ingestAsset(
     SELECT id,?,?,?,? FROM assets WHERE path=?`).run(fingerprint,size,mtimeMs,metadata.durationSeconds,path).lastInsertRowid;
   db.prepare("INSERT INTO streams(asset_version,codec,width,height) VALUES (?,?,?,?)")
     .run(version,metadata.codec,metadata.resolution.width,metadata.resolution.height);
+  db.prepare("INSERT INTO jobs(asset_version,stage) VALUES (?,'probe')").run(version);
   return metadata;
 }
