@@ -85,7 +85,7 @@ it("skips unavailable transcription and resumes it after installation without re
       INSERT INTO jobs(asset_version,stage) VALUES (1,'probe');
       UPDATE jobs SET status='done',attempts=1 WHERE stage!='transcribe'`);
     const skipped = await runJobs(dir, false);
-    expect(skipped).toEqual({ done: 6, pending: 0, failed: 0, skipped: 1 });
+    expect(skipped).toEqual({ done: 7, pending: 0, failed: 0, skipped: 1 });
     expect(stageCounts(db).transcribe?.skipped).toBe(1);
     expect(
       db.prepare("SELECT error FROM jobs WHERE stage='transcribe'").get()
@@ -96,7 +96,7 @@ it("skips unavailable transcription and resumes it after installation without re
     vi.stubEnv("KULESHOV_WHISPER_BIN", process.execPath);
     vi.mocked(recognize).mockResolvedValue(recording);
     expect(await runJobs(dir, true)).toEqual({
-      done: 7,
+      done: 8,
       pending: 0,
       failed: 0,
       skipped: 0,
@@ -119,7 +119,7 @@ it("skips unavailable transcription and resumes it after installation without re
           "SELECT sum(attempts) AS n FROM jobs WHERE stage!='transcribe'",
         )
         .get()?.n,
-    ).toBe(6);
+    ).toBe(8);
     await runJobs(dir, true);
     expect(recognize).toHaveBeenCalledTimes(2);
   } finally {

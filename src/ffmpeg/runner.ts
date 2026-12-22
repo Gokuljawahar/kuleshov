@@ -7,6 +7,7 @@ import {
 import { createFfmpegProgressParser } from "./progress.js";
 
 export interface FfmpegRunOptions extends MediaExecutionOptions {
+  stdoutEncoding?: "utf8" | "latin1";
   durationSeconds?: number | null;
   /** Zero disables the timeout. */
   timeoutMs?: number;
@@ -38,7 +39,13 @@ const diagnosticTailLength = 16 * 1024;
 
 export async function runFfmpeg(
   args: string[],
-  { durationSeconds, timeoutMs = 0, signal, onProgress }: FfmpegRunOptions = {},
+  {
+    stdoutEncoding = "utf8",
+    durationSeconds,
+    timeoutMs = 0,
+    signal,
+    onProgress,
+  }: FfmpegRunOptions = {},
 ): Promise<string> {
   if (
     !Number.isInteger(timeoutMs) ||
@@ -80,7 +87,7 @@ export async function runFfmpeg(
       stop(new MediaCancelledError(signal?.reason));
     }
 
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+    child.stdout.setEncoding(stdoutEncoding).on("data", (chunk: string) => {
       stdout.push(chunk);
     });
 

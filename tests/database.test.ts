@@ -12,6 +12,7 @@ it("retains job IDs, artifact links and enqueue triggers when upgrading the job 
     try {
       old.exec(`CREATE TABLE schema_version(version INTEGER PRIMARY KEY);
         INSERT INTO schema_version VALUES(6);
+        CREATE TABLE shots(id INTEGER PRIMARY KEY, motion REAL);
         CREATE TABLE asset_versions(id INTEGER PRIMARY KEY);
         INSERT INTO asset_versions VALUES(1),(2);
         CREATE TABLE jobs(id INTEGER PRIMARY KEY, asset_version INTEGER REFERENCES asset_versions, stage TEXT,
@@ -50,7 +51,7 @@ it("retains job IDs, artifact links and enqueue triggers when upgrading the job 
           )
           .all()
           .map((s) => s.stage),
-      ).toEqual(["probe", "proxy", "transcribe"]);
+      ).toEqual(["probe", "proxy", "score", "transcribe"]);
       expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     } finally {
       db.close();
@@ -83,6 +84,43 @@ it("migrates an empty database and preserves existing rows on reopen", () => {
       );
     } finally {
       reopened.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("upgrades a version 7 index and queues scoring for previously indexed shots", () => {
+  const dir = mkdtempSync(join(tmpdir(), "v7-"));
+  try {
+    const path = join(dir, "index.sqlite");
+    const old = connect(path);
+    try {
+      old.exec(`CREATE TABLE schema_version(version INTEGER PRIMARY KEY);
+        INSERT INTO schema_version VALUES (7);
+        CREATE TABLE asset_versions(id INTEGER PRIMARY KEY);
+        INSERT INTO asset_versions VALUES (4);
+        CREATE TABLE jobs(id INTEGER PRIMARY KEY, asset_version INTEGER, stage TEXT, status TEXT DEFAULT 'queued');
+        CREATE TABLE shots(id INTEGER PRIMARY KEY, asset_version INTEGER, motion REAL);
+        INSERT INTO shots VALUES (2,4,3.5);`);
+    } finally {
+      old.close();
+    }
+    const db = openIndex(path);
+    try {
+      expect(
+        db.prepare("SELECT max(version) AS version FROM schema_version").get(),
+      ).toEqual({ version: 8 });
+      expect(
+        db
+          .prepare("SELECT motion,motion_peak,score FROM shots WHERE id=2")
+          .get(),
+      ).toEqual({ motion: 3.5, motion_peak: null, score: null });
+      expect(
+        db.prepare("SELECT stage,status FROM jobs WHERE asset_version=4").all(),
+      ).toEqual([{ stage: "score", status: "queued" }]);
+    } finally {
+      db.close();
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

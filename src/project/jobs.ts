@@ -88,7 +88,7 @@ export async function runJobs(
             `SELECT j.id,j.stage,v.id AS version,v.duration,v.fingerprint,a.path
           FROM jobs j JOIN asset_versions v ON v.id=j.asset_version JOIN assets a ON a.id=v.asset
           WHERE j.status='queued' AND NOT EXISTS (SELECT 1 FROM jobs p WHERE p.asset_version=v.id
-            AND p.status!='done' AND instr(?, ','||p.stage||',') < instr(?, ','||j.stage||','))
+            AND p.status NOT IN ('done','skipped') AND instr(?, ','||p.stage||',') < instr(?, ','||j.stage||','))
           ORDER BY j.id LIMIT 1`,
           )
           .get("," + order.join(",") + ",", "," + order.join(",") + ",");
@@ -114,6 +114,10 @@ export async function runJobs(
           db.prepare(
             "UPDATE jobs SET status='done',finished_at=CURRENT_TIMESTAMP WHERE id=?",
           ).run(job.id!);
+          if (job.stage === "transcribe")
+            db.prepare(
+              "UPDATE jobs SET status='queued',finished_at=NULL WHERE asset_version=? AND stage='score' AND status='done'",
+            ).run(job.version!);
           db.exec("RELEASE stage_work");
         } catch (error) {
           db.exec("ROLLBACK TO stage_work; RELEASE stage_work");

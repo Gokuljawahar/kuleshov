@@ -25,15 +25,18 @@ const migrations = [
     attempts INTEGER NOT NULL DEFAULT 0, error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     started_at TEXT, finished_at TEXT, UNIQUE(asset_version,stage));
  `,
-  ...stages.map(
-    (stage) =>
-      stage.migration +
-      `
+  // Persisted version numbers are independent of the runtime queue order.
+  ...["proxy", "shots", "keyframes", "audio", "motion", "transcribe", "score"]
+    .map((name) => stages.find((stage) => stage.name === name)!)
+    .map(
+      (stage) =>
+        stage.migration +
+        `
   INSERT INTO jobs(asset_version,stage) SELECT id,'${stage.name}' FROM asset_versions;
   CREATE TRIGGER enqueue_${stage.name} AFTER INSERT ON jobs WHEN NEW.stage='probe' BEGIN
     INSERT INTO jobs(asset_version,stage) VALUES (NEW.asset_version,'${stage.name}');
   END;`,
-  ),
+    ),
 ];
 
 // SQLite requires rebuilding the parent table to widen its status CHECK.

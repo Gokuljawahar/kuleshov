@@ -51,7 +51,7 @@ it("indexes a hard cut and a silent gap and reuses all completed stages", async 
       expect(
         db.prepare("SELECT stage,error FROM jobs WHERE status='failed'").all(),
       ).toEqual([]);
-      expect(result).toMatchObject({ ok: true, done: 6 });
+      expect(result).toMatchObject({ ok: true, done: 7 });
       const shots = db
         .prepare("SELECT start_us,end_us,motion FROM shots ORDER BY start_us")
         .all();
@@ -101,7 +101,7 @@ it("indexes a hard cut and a silent gap and reuses all completed stages", async 
       expect(
         db.prepare("SELECT sum(attempts) AS attempts FROM jobs").get()
           ?.attempts,
-      ).toBe(7);
+      ).toBe(8);
       vi.stubEnv("KULESHOV_WHISPER_BIN", process.execPath);
       vi.stubEnv("KULESHOV_WHISPER_MODEL", join(root, "cut.mp4"));
       vi.mocked(recognize).mockImplementationOnce(async (_bin, _model, wav) => {
@@ -120,7 +120,7 @@ it("indexes a hard cut and a silent gap and reuses all completed stages", async 
         };
       });
       expect(await index.run({ resume: true }, context)).toMatchObject({
-        done: 7,
+        done: 8,
         skipped: 0,
         failed: 0,
       });
@@ -162,7 +162,7 @@ it("records missing audio separately from silence for an uncut clip", async () =
     const registry = createToolRegistry();
     await registry.get("init").run({}, context);
     expect(await registry.get("index").run({}, context)).toMatchObject({
-      done: 6,
+      done: 7,
       failed: 0,
     });
     const status = await registry.get("index").run({ status: true }, context);
@@ -173,6 +173,7 @@ it("records missing audio separately from silence for an uncut clip", async () =
       "keyframes",
       "audio",
       "motion",
+      "score",
     ])
       expect(status).toMatchObject({
         stages: { [stage]: { done: 1, pending: 0, failed: 0 } },
