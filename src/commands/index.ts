@@ -23,7 +23,7 @@ class IndexTool implements Tool<Input, Result> {
       try { await stat(path); } catch (error) {
         if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
         if (input.status) return { ok: true, done: 0, pending: 0, failed: 0 };
-        throw new Error("Run init to create the project index.");
+        throw new Error("Run init to create the project index.", { cause: error });
       }
       if (input.status) {
         const db = connect(path, true);
