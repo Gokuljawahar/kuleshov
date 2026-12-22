@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { doctor } from "../src/commands/doctor.js";
+import { detectWhisper } from "../src/whisper/detect.js";
 import { hasFts5 } from "../src/project/database.js";
 import { FfmpegEngine } from "../src/ffmpeg/engine.js";
 import { installHint, runExecutable } from "../src/ffmpeg/process.js";
@@ -23,6 +24,7 @@ describe("FfmpegEngine", () => {
 
     await expect(doctor()).resolves.toEqual({
       ok: true,
+      whisper: detectWhisper(process.cwd()),
       fts5: hasFts5(),
       ffmpeg: { available: true, version: "ffmpeg version test" },
       ffprobe: { available: true, version: "ffprobe version test" },

@@ -9,6 +9,7 @@ import {
   type MediaEngine,
   type VideoMetadata,
 } from "../src/media/media-engine.js";
+import { detectWhisper, whisperSummary } from "../src/whisper/detect.js";
 import { hasFts5 } from "../src/project/database.js";
 import { loadProjectContext } from "../src/project/context.js";
 
@@ -56,19 +57,26 @@ describe("registered tools using an injected media engine", () => {
       "trim",
       "concat",
       "index",
+      "setup",
     ]);
     const tool = registry.get("doctor");
 
     await expect(tool.run({}, context)).resolves.toEqual({
       ok: true,
       components,
+      whisper: detectWhisper(directory),
     });
     const result = await tool.runForCli({}, context, true);
     expect(result.exitCode).toBe(0);
     expect(result.lines).toEqual([
       {
         stream: "stdout",
-        text: JSON.stringify({ ok: true, ...components, fts5: hasFts5() }),
+        text: JSON.stringify({
+          ok: true,
+          ...components,
+          whisper: detectWhisper(directory),
+          fts5: hasFts5(),
+        }),
       },
     ]);
     expect(await readFile(projectFile, "utf8")).toBe("invalid JSON");
@@ -111,7 +119,12 @@ describe("registered tools using an injected media engine", () => {
       lines: [
         {
           stream: "stdout",
-          text: JSON.stringify({ ok: true, ...components, fts5: hasFts5() }),
+          text: JSON.stringify({
+            ok: true,
+            ...components,
+            whisper: detectWhisper(directory),
+            fts5: hasFts5(),
+          }),
         },
       ],
     });
@@ -142,6 +155,7 @@ describe("registered tools using an injected media engine", () => {
           stream: "stdout",
           text: `SQLite FTS5: ${hasFts5() ? "available" : "unavailable"}`,
         },
+        { stream: "stdout", text: whisperSummary(detectWhisper(directory)) },
         { stream: "stderr", text: "Install FFmpeg." },
       ],
     });
@@ -153,6 +167,7 @@ describe("registered tools using an injected media engine", () => {
           text: JSON.stringify({
             ok: false,
             ...components,
+            whisper: detectWhisper(directory),
             fts5: hasFts5(),
             installHint: "Install FFmpeg.",
           }),

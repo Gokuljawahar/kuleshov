@@ -1,3 +1,8 @@
+import {
+  detectWhisper,
+  whisperSummary,
+  type WhisperAvailability,
+} from "../whisper/detect.js";
 import { hasFts5 } from "../project/database.js";
 import { FfmpegEngine } from "../ffmpeg/engine.js";
 import type {
@@ -8,18 +13,37 @@ import type {
 import type { OutputLine, ToolRegistry } from "../tools/registry.js";
 import { emptyInputSchema, type EmptyInput, type Tool } from "../tools/tool.js";
 
-export type DoctorResult = EngineAvailability;
+export type DoctorResult = EngineAvailability & {
+  whisper: WhisperAvailability;
+};
 
 type DoctorJsonResult<Components extends Record<string, ComponentStatus>> =
-  | ({ ok: true; installHint?: never } & Components & { fts5: boolean })
-  | ({ ok: false; installHint: string } & Components & { fts5: boolean });
+  | ({ ok: true; installHint?: never } & Components & {
+        fts5: boolean;
+        whisper: WhisperAvailability;
+      })
+  | ({ ok: false; installHint: string } & Components & {
+        fts5: boolean;
+        whisper: WhisperAvailability;
+      });
 
 function doctorJson<Components extends Record<string, ComponentStatus>>(
-  result: EngineAvailability<Components>,
+  result: EngineAvailability<Components> & { whisper: WhisperAvailability },
 ): DoctorJsonResult<Components> {
   return result.ok
-    ? { ok: true, ...result.components, fts5: hasFts5() }
-    : { ok: false, ...result.components, fts5: hasFts5(), installHint: result.installHint };
+    ? {
+        ok: true,
+        ...result.components,
+        whisper: result.whisper,
+        fts5: hasFts5(),
+      }
+    : {
+        ok: false,
+        ...result.components,
+        whisper: result.whisper,
+        fts5: hasFts5(),
+        installHint: result.installHint,
+      };
 }
 
 function doctorText(result: DoctorResult): OutputLine[] {
@@ -28,7 +52,11 @@ function doctorText(result: DoctorResult): OutputLine[] {
       ? { stream: "stdout", text: status.version }
       : { stream: "stderr", text: status.error },
   );
-  lines.push({ stream: "stdout", text: `SQLite FTS5: ${hasFts5() ? "available" : "unavailable"}` });
+  lines.push({
+    stream: "stdout",
+    text: `SQLite FTS5: ${hasFts5() ? "available" : "unavailable"}`,
+  });
+  lines.push({ stream: "stdout", text: whisperSummary(result.whisper) });
   if (!result.ok) lines.push({ stream: "stderr", text: result.installHint });
   return lines;
 }
@@ -40,8 +68,12 @@ export class DoctorTool implements Tool<EmptyInput, DoctorResult> {
 
   constructor(private readonly engine: MediaEngine) {}
 
-  readonly run: Tool<EmptyInput, DoctorResult>["run"] = (...[, context]) =>
-    this.engine.checkAvailability(context.execution);
+  readonly run: Tool<EmptyInput, DoctorResult>["run"] = async (
+    ...[, context]
+  ) => ({
+    ...(await this.engine.checkAvailability(context.execution)),
+    whisper: detectWhisper(context.root),
+  });
 }
 
 export function registerDoctorTool(
@@ -58,5 +90,8 @@ export function registerDoctorTool(
 export async function doctor(): Promise<
   DoctorJsonResult<{ ffmpeg: ComponentStatus; ffprobe: ComponentStatus }>
 > {
-  return doctorJson(await new FfmpegEngine().checkAvailability());
+  return doctorJson({
+    ...(await new FfmpegEngine().checkAvailability()),
+    whisper: detectWhisper(process.cwd()),
+  });
 }
