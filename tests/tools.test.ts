@@ -253,6 +253,7 @@ describe("registered tools using an injected media engine", () => {
     await expect(tool.run({}, context)).resolves.toMatchObject({ ok: true });
     const manifest = await readFile(context.projectFile, "utf8");
     const loadedManifest = context.manifest;
+    await writeFile(join(directory, "clip.mp4"), "changed");
     engine.probeVideo.mockRejectedValue(new Error("Engine unavailable"));
 
     await expect(tool.run({}, context)).resolves.toEqual({
@@ -270,6 +271,7 @@ describe("registered tools using an injected media engine", () => {
     const initial = await loadProjectContext(directory);
     await expect(tool.run({}, initial)).resolves.toMatchObject({ ok: true });
     const original = await readFile(initial.projectFile, "utf8");
+    await writeFile(join(directory, "clip.mp4"), "changed");
     const controller = new AbortController();
     const context = await loadProjectContext(directory, {
       signal: controller.signal,

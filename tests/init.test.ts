@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openIndex } from "../src/project/database.js";
 import { initProject } from "../src/commands/init.js";
 import { FileProbeError, type VideoMetadata } from "../src/ffmpeg/probe.js";
 
@@ -55,6 +56,23 @@ describe("initProject", () => {
     ]);
     expect(projectFile).toBe(join(directory, ".kuleshov", "project.json"));
     expect(JSON.parse(await readFile(projectFile, "utf8"))).toEqual(project);
+  });
+
+  it("reuses unchanged metadata and fingerprints same-size tail changes", async () => {
+    const path = join(directory, "clip.mp4");
+    const bytes = Buffer.alloc(3 * 1024 * 1024);
+    await writeFile(path, bytes);
+    await initProject(directory, probe);
+    await initProject(directory, probe);
+    expect(probe).toHaveBeenCalledTimes(1);
+    bytes[bytes.length - 1] = 1;
+    await writeFile(path, bytes);
+    await initProject(directory, probe);
+    expect(probe).toHaveBeenCalledTimes(2);
+    const db = openIndex(join(directory, ".kuleshov", "index.sqlite"));
+    try {
+      expect(db.prepare("SELECT count(*) AS n FROM asset_versions").get()?.n).toBe(2);
+    } finally { db.close(); }
   });
 
   it("creates an empty manifest when no footage is present", async () => {
@@ -120,6 +138,7 @@ describe("initProject", () => {
     const original = await readFile(projectFile, "utf8");
     await writeFile(join(directory, "broken.mp4"), "");
     probe.mockRejectedValueOnce(new FileProbeError("Invalid data"));
+    await writeFile(join(directory, "clip.mp4"), "changed");
     probe.mockRejectedValueOnce(new Error("ffprobe unavailable"));
 
     await expect(initProject(directory, probe)).rejects.toThrow(

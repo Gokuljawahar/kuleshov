@@ -1,4 +1,6 @@
-import { readdir } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
+import { openIndex } from "../project/database.js";
+import { ingestAsset } from "../project/assets.js";
 import { basename, extname, join } from "node:path";
 import { FfmpegEngine } from "../ffmpeg/engine.js";
 import {
@@ -85,12 +87,16 @@ async function indexProject(
   const options: [options?: MediaExecutionOptions] = execution
     ? [execution]
     : [];
+  await mkdir(context.metadataDirectory, { recursive: true });
+  const db = openIndex(join(context.metadataDirectory, "index.sqlite"));
+  try {
+    db.exec("BEGIN IMMEDIATE");
   for (const filename of filenames) {
     throwIfMediaCancelled(execution?.signal);
     try {
       videos.push({
         path: filename,
-        ...(await engine.probeVideo(join(root, filename), ...options)),
+        ...(await ingestAsset(db, filename, join(root, filename), () => engine.probeVideo(join(root, filename), ...options))),
       });
     } catch (error) {
       if (!(error instanceof FileProbeError)) throw error;
@@ -105,8 +111,10 @@ async function indexProject(
     ...consent,
     videos,
   };
+  db.exec("COMMIT");
   await writeProjectManifest(context, project);
   return { projectFile: context.projectFile, project, skipped };
+  } finally { db.close(); }
 }
 
 function initText(result: InitResult): OutputLine[] {
