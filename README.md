@@ -32,6 +32,22 @@ The npm package and command are both named `kuleshov`. After installing the pack
 
 All commands accept `--json` for a single machine-readable result on standard output, including errors. CLI exit code 0 indicates success (including an init scan that skips unreadable files). Exit code 1 indicates an unavailable dependency, invalid command or input, cancellation, or other execution failure. FFmpeg operations with a known input duration show an updating progress line on standard error in human mode. `--json` emits only the final result. Press Ctrl+C to cancel a running operation.
 
+## Connect to Codex
+
+Run `npm run build` in the Kuleshov checkout. Add this entry to
+`~/.codex/config.toml`, adjusting the CLI path for your checkout and setting
+`cwd` to the footage folder you want to edit.
+
+```toml
+[mcp_servers.kuleshov]
+command = "node"
+args = ["D:/codex_hackathon/dist/cli.js", "mcp"]
+cwd = "D:/path/to/footage"
+```
+
+Open a new Codex session and ask it to call Kuleshov's `doctor` tool.
+See the [Codex MCP configuration guide](https://developers.openai.com/codex/mcp/).
+
 ## Editing footage
 
 ```sh
