@@ -133,3 +133,16 @@ it("prioritizes keep shots, excludes avoid, trims near the event and returns the
   expect(await readdir(ctx.metadataDirectory)).not.toContain("plans");
   expect(await readdir(ctx.metadataDirectory)).not.toContain("history.jsonl");
 });
+
+it("saves an omitted clip note as an empty string", async () => {
+  const clip = { shot: 1, inUs: 0, outUs: 500000 };
+  const plan = {
+    title: "Quiet opening",
+    beats: [{ label: "Opening", clips: [clip] }],
+  };
+  expect(await tool.run(plan, ctx)).toMatchObject({ ok: true, version: 1 });
+  const stored = JSON.parse(
+    await readFile(join(ctx.metadataDirectory, "plans", "1.json"), "utf8"),
+  );
+  expect(stored.beats[0].clips).toEqual([{ ...clip, note: "" }]);
+});

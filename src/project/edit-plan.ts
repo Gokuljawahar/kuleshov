@@ -6,7 +6,7 @@ const clip = z.strictObject({
   shot: z.int().positive(),
   inUs: z.int().nonnegative(),
   outUs: z.int().positive(),
-  note: z.string(),
+  note: z.string().default(""),
 });
 export const planSchema = z.strictObject({
   title: z.string().trim().min(1),
