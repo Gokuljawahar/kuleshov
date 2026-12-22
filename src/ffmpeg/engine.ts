@@ -1,4 +1,4 @@
-import { renderPreview } from "./preview.js";
+import { renderTimeline } from "./timeline.js";
 import {
   throwIfMediaCancelled,
   type ComponentStatus,
@@ -12,6 +12,7 @@ import type {
   EditResult,
   TrimRequest,
   PreviewRequest,
+  FinalRequest,
 } from "../media/editing.js";
 import { concatVideos } from "./concat.js";
 import { probeVideo } from "./probe.js";
@@ -59,11 +60,17 @@ export class FfmpegEngine implements MediaEngine {
       : { ok: false, components, installHint };
   }
 
+  final(
+    request: FinalRequest,
+    options?: MediaExecutionOptions,
+  ): Promise<number> {
+    return renderTimeline(request, options);
+  }
   preview(
     request: PreviewRequest,
     options?: MediaExecutionOptions,
   ): Promise<number> {
-    return renderPreview(request, options);
+    return renderTimeline(request, options);
   }
 
   probeVideo(

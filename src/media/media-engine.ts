@@ -2,6 +2,7 @@ import type {
   ConcatRequest,
   EditResult,
   PreviewRequest,
+  FinalRequest,
   TrimRequest,
 } from "./editing.js";
 
@@ -52,6 +53,10 @@ export type EngineAvailability<
   | { ok: false; components: Components; installHint: string };
 
 export interface MediaEngine {
+  final(
+    request: FinalRequest,
+    options?: MediaExecutionOptions,
+  ): Promise<number>;
   preview(
     request: PreviewRequest,
     options?: MediaExecutionOptions,

@@ -111,7 +111,7 @@ it("upgrades a version 7 index and queues scoring for previously indexed shots",
     try {
       expect(
         db.prepare("SELECT max(version) AS version FROM schema_version").get(),
-      ).toEqual({ version: 9 });
+      ).toEqual({ version: 10 });
       expect(
         db
           .prepare("SELECT motion,motion_peak,score FROM shots WHERE id=2")

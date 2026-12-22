@@ -8,9 +8,10 @@ import { resolveSource, type SourceFile } from "./edit-files.js";
 import type { PreviewClip } from "../media/editing.js";
 import { MediaEditError } from "../media/editing.js";
 
-export async function previewInputs(
+export async function renderInputs(
   context: ProjectContext,
   plan: EditPlan,
+  mode: "preview" | "final",
 ): Promise<{
   clips: PreviewClip[];
   sources: SourceFile[];
@@ -37,7 +38,7 @@ export async function previewInputs(
         let source = sources.get(version);
         if (!source) {
           const proxy =
-            typeof row.proxy === "string"
+            mode === "preview" && typeof row.proxy === "string"
               ? join(context.root, row.proxy)
               : undefined;
           if (proxy && statSync(proxy, { throwIfNoEntry: false })?.isFile())

@@ -30,7 +30,7 @@ export interface SourceFile {
   stats: BigIntStats;
 }
 
-function sameIdentity(a: BigIntStats, b: BigIntStats): boolean {
+export function sameIdentity(a: BigIntStats, b: BigIntStats): boolean {
   return a.ino !== 0n && a.ino === b.ino && a.dev === b.dev;
 }
 
@@ -69,7 +69,7 @@ export async function resolveSource(
   return source;
 }
 
-async function protectedSources(
+export async function protectedSources(
   context: ProjectContext,
   sources: SourceFile[],
 ): Promise<SourceFile[]> {
@@ -166,7 +166,7 @@ function sourceMinutes(
 const overwriteMessage =
   "Output already exists. Use --confirm and --force to overwrite it.";
 
-async function exclusiveCopy(
+export async function exclusiveCopy(
   source: string,
   destination: string,
 ): Promise<void> {

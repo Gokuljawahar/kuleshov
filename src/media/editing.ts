@@ -1,3 +1,4 @@
+import type { Look } from "./looks.js";
 export interface TrimRequest {
   input: string;
   output: string;
@@ -32,4 +33,9 @@ export interface PreviewClip {
 export interface PreviewRequest {
   clips: PreviewClip[];
   output: string;
+}
+
+export interface FinalRequest extends PreviewRequest {
+  height: 720 | 1080;
+  look: Look;
 }

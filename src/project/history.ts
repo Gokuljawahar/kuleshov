@@ -47,6 +47,10 @@ export function relativeHistoryInput(
 
 type HistoryRecord = (
   | HistoryInput
+  | {
+      tool: "render";
+      input: { mode: "final"; version: number; look: string; height: number; subtitles: string };
+    }
   | { tool: "plan" | "undo"; input: { previous: number | null; version: number } }
 ) & { timestamp: string; output: string };
 
@@ -99,7 +103,7 @@ async function openHistory(path: string): Promise<FileHandle> {
 // Serialize publication and history writes so failed appends can roll back both.
 export async function commitWithHistory(
   context: ProjectContext,
-  entry: HistoryRecord,
+  entry: HistoryRecord | (() => HistoryRecord),
   verifyHistory: (stats: BigIntStats) => void,
   publish: (historyStats: BigIntStats) => Promise<() => Promise<void>>,
 ): Promise<void> {
@@ -124,7 +128,7 @@ export async function commitWithHistory(
       const rollback = await publish(historyStats);
       try {
         const line = Buffer.from(
-          `${separator}${JSON.stringify(entry)}\n`,
+          `${separator}${JSON.stringify(typeof entry === "function" ? entry() : entry)}\n`,
           "utf8",
         );
         let offset = 0;

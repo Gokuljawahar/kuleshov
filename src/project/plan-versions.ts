@@ -67,7 +67,7 @@ export async function planState(
       if (event.success) {
         const version = event.data.input.version;
         renderedVersions.add(version);
-        previews.delete(version);
+
         const receipt = previewReceipt.safeParse(record);
         if (receipt.success) previews.set(version, receipt.data);
       }

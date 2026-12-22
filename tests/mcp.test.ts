@@ -17,6 +17,7 @@ const engine = {
   })),
   probeVideo: vi.fn(),
   trim: vi.fn(),
+  final: vi.fn(),
   preview: vi.fn(),
   concat: vi.fn(),
 };

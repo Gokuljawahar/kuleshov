@@ -1,3 +1,5 @@
+import { finalExport } from "../project/final-export.js";
+import { lookSchema } from "../media/looks.js";
 import { createHash } from "node:crypto";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
@@ -5,19 +7,34 @@ import { z } from "zod";
 import type { MediaEngine } from "../media/media-engine.js";
 import type { ProjectContext } from "../project/context.js";
 import { sample } from "../project/assets.js";
-import { previewInputs } from "../project/preview-inputs.js";
+import { renderInputs } from "../project/render-inputs.js";
 import { stageEdit } from "../project/edit-files.js";
 import { planState, readPlanVersion } from "../project/plan-versions.js";
 import type { Tool, ToolFailure, ConfirmationRequired } from "../tools/tool.js";
 import { ToolRegistryError, type ToolRegistry } from "../tools/registry.js";
 import { resultLines } from "./retrieval.js";
 
-const schema = z.strictObject({
-  preview: z.literal(true),
-  version: z.int().positive().optional(),
-  confirm: z.boolean().optional(),
-  force: z.boolean().optional(),
-});
+const schema = z
+  .strictObject({
+    preview: z.literal(true).optional(),
+    final: z.literal(true).optional(),
+    look: lookSchema.optional(),
+    height: z.union([z.literal(720), z.literal(1080)]).optional(),
+    version: z.int().positive().optional(),
+    confirm: z.boolean().optional(),
+    force: z.boolean().optional(),
+  })
+  .refine(
+    (i) => Boolean(i.preview) !== Boolean(i.final),
+    "Choose --preview or --final.",
+  )
+  .refine(
+    (i) =>
+      i.final
+        ? i.force === undefined
+        : i.look === undefined && i.height === undefined,
+    "Use look and height only with --final, and force only with --preview.",
+  );
 type Input = z.infer<typeof schema>;
 type Result =
   | ToolFailure
@@ -32,7 +49,7 @@ type Result =
     };
 class RenderTool implements Tool<Input, Result> {
   readonly name = "render";
-  readonly description = "Render or reuse a 540p preview of a saved plan";
+  readonly description = "Render a plan preview or a final master";
   readonly inputSchema = schema;
   constructor(private readonly engine: MediaEngine) {}
   async run(input: Input, context: ProjectContext): Promise<Result> {
@@ -46,6 +63,13 @@ class RenderTool implements Tool<Input, Result> {
           "No current plan. Save a plan before rendering.",
         );
       const plan = await readPlanVersion(context, version);
+      if (input.final)
+        return await finalExport(context, this.engine, plan, {
+          version,
+          look: input.look ?? "natural",
+          height: input.height ?? 1080,
+          confirm: input.confirm,
+        });
       const path = `.kuleshov/previews/plan-${version}.mp4`,
         target = join(context.root, path);
       const planHash = createHash("sha256")
@@ -99,7 +123,7 @@ class RenderTool implements Tool<Input, Result> {
             fees: "None (local FFmpeg)",
           },
         };
-      const { sources, clips } = await previewInputs(context, plan);
+      const { sources, clips } = await renderInputs(context, plan, "preview");
       const rendered = await stageEdit(
         context,
         sources,
@@ -144,18 +168,26 @@ export function registerRenderTool(
   registry.register(new RenderTool(engine), {
     text: resultLines,
     cli: {
-      usage: "--preview [--version N] [--confirm] [--force]",
+      usage:
+        "--preview | --final [--look LOOK] [--height 720|1080] [--version N] [--confirm]",
       options: {
         preview: { type: "boolean" },
+        final: { type: "boolean" },
+        look: { type: "string" },
+        height: { type: "string" },
         version: { type: "string" },
         confirm: { type: "boolean" },
         force: { type: "boolean" },
       },
       input(positionals, values) {
-        if (positionals.length || values.preview !== true)
-          throw new ToolRegistryError("Use render --preview [--version N].");
+        if (positionals.length || (!values.preview && !values.final))
+          throw new ToolRegistryError(
+            "Use render --preview or render --final.",
+          );
         return {
           ...values,
+          height:
+            values.height === undefined ? undefined : Number(values.height),
           version:
             values.version === undefined ? undefined : Number(values.version),
         };

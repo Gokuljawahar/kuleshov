@@ -46,6 +46,7 @@ const migrations = [
     CREATE TRIGGER transcript_update AFTER UPDATE OF id,text ON transcripts BEGIN
       INSERT INTO transcript_fts(transcript_fts,rowid,text) VALUES('delete',old.id,old.text);
       INSERT INTO transcript_fts(rowid,text) VALUES(new.id,new.text); END;`,
+  `CREATE TABLE export_artifacts(path TEXT PRIMARY KEY,plan_version INTEGER NOT NULL,look TEXT NOT NULL,subtitles TEXT NOT NULL,checksum TEXT NOT NULL);`,
 ];
 
 // SQLite requires rebuilding the parent table to widen its status CHECK.

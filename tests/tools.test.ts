@@ -25,6 +25,7 @@ describe("registered tools using an injected media engine", () => {
     checkAvailability: vi.fn<MediaEngine["checkAvailability"]>(),
     probeVideo: vi.fn<MediaEngine["probeVideo"]>(),
     trim: vi.fn<MediaEngine["trim"]>(),
+    final: vi.fn(),
     preview: vi.fn(),
     concat: vi.fn<MediaEngine["concat"]>(),
   };

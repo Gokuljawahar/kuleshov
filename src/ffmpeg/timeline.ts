@@ -1,16 +1,22 @@
 import { writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { PreviewRequest } from "../media/editing.js";
+import { looks } from "../media/looks.js";
+import type { PreviewRequest, FinalRequest } from "../media/editing.js";
 import type { MediaExecutionOptions } from "../media/media-engine.js";
 import { MediaEditError } from "../media/editing.js";
 import { ffmpegTime, inspectEditMedia } from "./edit-probe.js";
 import { runFfmpeg } from "./runner.js";
 
 // The caller owns the private staging directory and removes intermediates after publication.
-export async function renderPreview(
-  { clips, output }: PreviewRequest,
+export async function renderTimeline(
+  request: PreviewRequest | FinalRequest,
   options?: MediaExecutionOptions,
 ): Promise<number> {
+  const { clips, output } = request;
+  const final = "height" in request ? request : undefined;
+  const fps = final ? 24 : 30,
+    height = final?.height ?? 540,
+    width = (height * 16) / 9;
   const directory = dirname(output),
     list: string[] = [];
   const audioTracks = new Map<string, boolean>();
@@ -23,8 +29,8 @@ export async function renderPreview(
       audioTracks.set(clip.path, audio);
     }
     elapsedUs += clip.outUs - clip.inUs;
-    const boundary = Math.round((elapsedUs * 30) / 1e6);
-    const seconds = (boundary - frames) / 30;
+    const boundary = Math.round((elapsedUs * fps) / 1e6);
+    const seconds = (boundary - frames) / fps;
     frames = boundary;
     const name = `clip-${i}.mov`;
     // Seek early and decode through the in point so it need not be a keyframe.
@@ -50,11 +56,12 @@ export async function renderPreview(
         "-map",
         audio ? "0:a:0" : "1:a:0",
         "-vf",
-        "fps=30,scale=960:540:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=960:540:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration=1",
+        `fps=${fps},scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration=1`,
         "-c:v",
         "libx264",
         "-preset",
-        "veryfast",
+        final ? "ultrafast" : "veryfast",
+        ...(final ? ["-qp", "0"] : []),
         "-pix_fmt",
         "yuv420p",
         "-bf",
@@ -92,9 +99,21 @@ export async function renderPreview(
       "-map",
       "0:a:0",
       "-c:v",
-      "copy",
+      ...(final
+        ? [
+            "libx264",
+            "-crf",
+            "18",
+            "-preset",
+            "medium",
+            "-pix_fmt",
+            "yuv420p",
+            ...(looks[final.look] ? ["-vf", looks[final.look]] : []),
+          ]
+        : ["copy"]),
       "-c:a",
       "aac",
+      ...(final ? ["-b:a", "192k"] : []),
       "-ar",
       "48000",
       "-ac",
@@ -107,11 +126,21 @@ export async function renderPreview(
   );
   const result = await inspectEditMedia(output, options);
   if (
-    Math.abs(result.durationSeconds - elapsedUs / 1e6) > 0.1 ||
-    Math.abs(Number(result.video.duration) - frames / 30) > 0.05
+    Math.abs(result.durationSeconds - elapsedUs / 1e6) >
+      (final ? 1 / fps : 0.1) ||
+    Math.abs(Number(result.video.duration) - frames / fps) > 0.05
   )
-    throw new MediaEditError(
-      "Preview duration differs from the selected plan.",
-    );
+    throw new MediaEditError("Render duration differs from the selected plan.");
+  if (
+    final &&
+    (result.video.width !== width ||
+      result.video.height !== height ||
+      result.video.codec_name !== "h264" ||
+      result.video.avg_frame_rate !== "24/1" ||
+      result.audio?.codec_name !== "aac" ||
+      result.audio.channels !== 2 ||
+      result.audio.sample_rate !== "48000")
+  )
+    throw new MediaEditError("Master stream verification failed.");
   return result.durationSeconds;
 }
