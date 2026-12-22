@@ -1,3 +1,4 @@
+import { hasFts5 } from "../project/database.js";
 import { FfmpegEngine } from "../ffmpeg/engine.js";
 import type {
   ComponentStatus,
@@ -10,15 +11,15 @@ import { emptyInputSchema, type EmptyInput, type Tool } from "../tools/tool.js";
 export type DoctorResult = EngineAvailability;
 
 type DoctorJsonResult<Components extends Record<string, ComponentStatus>> =
-  | ({ ok: true; installHint?: never } & Components)
-  | ({ ok: false; installHint: string } & Components);
+  | ({ ok: true; installHint?: never } & Components & { fts5: boolean })
+  | ({ ok: false; installHint: string } & Components & { fts5: boolean });
 
 function doctorJson<Components extends Record<string, ComponentStatus>>(
   result: EngineAvailability<Components>,
 ): DoctorJsonResult<Components> {
   return result.ok
-    ? { ok: true, ...result.components }
-    : { ok: false, ...result.components, installHint: result.installHint };
+    ? { ok: true, ...result.components, fts5: hasFts5() }
+    : { ok: false, ...result.components, fts5: hasFts5(), installHint: result.installHint };
 }
 
 function doctorText(result: DoctorResult): OutputLine[] {
@@ -27,6 +28,7 @@ function doctorText(result: DoctorResult): OutputLine[] {
       ? { stream: "stdout", text: status.version }
       : { stream: "stderr", text: status.error },
   );
+  lines.push({ stream: "stdout", text: `SQLite FTS5: ${hasFts5() ? "available" : "unavailable"}` });
   if (!result.ok) lines.push({ stream: "stderr", text: result.installHint });
   return lines;
 }

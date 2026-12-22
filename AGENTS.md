@@ -16,7 +16,7 @@ Milestones live in `docs/PROJECT_PLAN.md` and challenge evidence in `docs/eviden
 
 ## Build, Test, and Development Commands
 
-Use Node.js 20 or newer (20.19+ for development tooling), with FFmpeg and ffprobe on PATH. Run these commands from the repository root.
+Use Node.js 22.13 or newer, with FFmpeg and ffprobe on PATH. Run these commands from the repository root.
 
 - `npm install` installs dependencies from the lockfile.
 - `npm run dev -- doctor` runs the CLI directly from TypeScript.

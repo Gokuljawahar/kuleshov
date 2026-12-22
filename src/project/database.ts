@@ -1,0 +1,49 @@
+import { createRequire } from "node:module";
+import type { DatabaseSync } from "node:sqlite";
+
+const require = createRequire(import.meta.url);
+
+export function connect(path: string, readOnly = false): DatabaseSync {
+  const sqlite: typeof import("node:sqlite") = require("node:sqlite");
+  return new sqlite.DatabaseSync(path, { readOnly, enableForeignKeyConstraints: true });
+}
+
+const migrations = [`
+  CREATE TABLE assets(id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE);
+  CREATE TABLE asset_versions(id INTEGER PRIMARY KEY, asset INTEGER NOT NULL REFERENCES assets,
+    fingerprint TEXT NOT NULL, size INTEGER NOT NULL, mtime REAL NOT NULL, duration REAL);
+  CREATE INDEX versions_by_asset ON asset_versions(asset, id);
+  CREATE TABLE streams(id INTEGER PRIMARY KEY, asset_version INTEGER NOT NULL REFERENCES asset_versions,
+    codec TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL);
+  CREATE TABLE jobs(id INTEGER PRIMARY KEY, asset_version INTEGER NOT NULL REFERENCES asset_versions,
+    stage TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','running','done','failed')),
+    attempts INTEGER NOT NULL DEFAULT 0, error TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    started_at TEXT, finished_at TEXT, UNIQUE(asset_version,stage));
+`];
+
+export function openIndex(path: string): DatabaseSync {
+  const db = connect(path);
+  try {
+    db.exec("BEGIN IMMEDIATE; CREATE TABLE IF NOT EXISTS schema_version(version INTEGER PRIMARY KEY)");
+    const version = Number(db.prepare("SELECT coalesce(max(version),0) AS v FROM schema_version").get()?.v);
+    if (version > migrations.length) throw new Error("Index requires a newer Kuleshov version.");
+    for (let i = version; i < migrations.length; i++) {
+      db.exec(migrations[i]!);
+      db.prepare("INSERT INTO schema_version VALUES (?)").run(i + 1);
+    }
+    db.exec("COMMIT");
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+export function hasFts5(): boolean {
+  const db = connect(":memory:");
+  try {
+    return !!db.prepare("SELECT 1 FROM pragma_module_list WHERE name = 'fts5'").get();
+  } finally {
+    db.close();
+  }
+}

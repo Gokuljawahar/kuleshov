@@ -9,6 +9,7 @@ import {
   type MediaEngine,
   type VideoMetadata,
 } from "../src/media/media-engine.js";
+import { hasFts5 } from "../src/project/database.js";
 import { loadProjectContext } from "../src/project/context.js";
 
 const metadata: VideoMetadata = {
@@ -64,7 +65,7 @@ describe("registered tools using an injected media engine", () => {
     const result = await tool.runForCli({}, context, true);
     expect(result.exitCode).toBe(0);
     expect(result.lines).toEqual([
-      { stream: "stdout", text: JSON.stringify({ ok: true, ...components }) },
+      { stream: "stdout", text: JSON.stringify({ ok: true, ...components, fts5: hasFts5() }) },
     ]);
     expect(await readFile(projectFile, "utf8")).toBe("invalid JSON");
   });
@@ -84,7 +85,7 @@ describe("registered tools using an injected media engine", () => {
       lines: [
         {
           stream: "stdout",
-          text: JSON.stringify({ ok: true, ...components }),
+          text: JSON.stringify({ ok: true, ...components, fts5: hasFts5() }),
         },
       ],
     });
@@ -111,6 +112,7 @@ describe("registered tools using an injected media engine", () => {
       lines: [
         { stream: "stderr", text: components.ffmpeg.error },
         { stream: "stdout", text: components.ffprobe.version },
+        { stream: "stdout", text: `SQLite FTS5: ${hasFts5() ? "available" : "unavailable"}` },
         { stream: "stderr", text: "Install FFmpeg." },
       ],
     });
@@ -122,6 +124,7 @@ describe("registered tools using an injected media engine", () => {
           text: JSON.stringify({
             ok: false,
             ...components,
+            fts5: hasFts5(),
             installHint: "Install FFmpeg.",
           }),
         },

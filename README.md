@@ -12,7 +12,7 @@ The name comes from the Kuleshov effect. Change the shot next to a face and you 
 
 ## Getting started
 
-Install Node.js 20 or newer (20.19+ for development tooling) and ensure `ffmpeg` and `ffprobe` are available on PATH. Run these commands from a fresh checkout.
+Install Node.js 22.13 or newer and ensure `ffmpeg` and `ffprobe` are available on PATH. Run these commands from a fresh checkout.
 
 ```sh
 npm install
