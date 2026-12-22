@@ -59,6 +59,7 @@ describe("registered tools using an injected media engine", () => {
       "index",
       "setup",
       "tag",
+      "search",
     ]);
     const tool = registry.get("doctor");
 

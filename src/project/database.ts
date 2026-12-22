@@ -37,6 +37,15 @@ const migrations = [
     INSERT INTO jobs(asset_version,stage) VALUES (NEW.asset_version,'${stage.name}');
   END;`,
     ),
+  `CREATE VIRTUAL TABLE transcript_fts USING fts5(text, content='transcripts', content_rowid='id');
+    INSERT INTO transcript_fts(transcript_fts) VALUES('rebuild');
+    CREATE TRIGGER transcript_insert AFTER INSERT ON transcripts BEGIN
+      INSERT INTO transcript_fts(rowid,text) VALUES(new.id,new.text); END;
+    CREATE TRIGGER transcript_delete AFTER DELETE ON transcripts BEGIN
+      INSERT INTO transcript_fts(transcript_fts,rowid,text) VALUES('delete',old.id,old.text); END;
+    CREATE TRIGGER transcript_update AFTER UPDATE OF id,text ON transcripts BEGIN
+      INSERT INTO transcript_fts(transcript_fts,rowid,text) VALUES('delete',old.id,old.text);
+      INSERT INTO transcript_fts(rowid,text) VALUES(new.id,new.text); END;`,
 ];
 
 // SQLite requires rebuilding the parent table to widen its status CHECK.

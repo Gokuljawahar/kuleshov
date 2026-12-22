@@ -98,6 +98,7 @@ it("upgrades a version 7 index and queues scoring for previously indexed shots",
     try {
       old.exec(`CREATE TABLE schema_version(version INTEGER PRIMARY KEY);
         INSERT INTO schema_version VALUES (7);
+        CREATE TABLE transcripts(id INTEGER PRIMARY KEY,text TEXT NOT NULL);
         CREATE TABLE asset_versions(id INTEGER PRIMARY KEY);
         INSERT INTO asset_versions VALUES (4);
         CREATE TABLE jobs(id INTEGER PRIMARY KEY, asset_version INTEGER, stage TEXT, status TEXT DEFAULT 'queued');
@@ -110,7 +111,7 @@ it("upgrades a version 7 index and queues scoring for previously indexed shots",
     try {
       expect(
         db.prepare("SELECT max(version) AS version FROM schema_version").get(),
-      ).toEqual({ version: 8 });
+      ).toEqual({ version: 9 });
       expect(
         db
           .prepare("SELECT motion,motion_peak,score FROM shots WHERE id=2")
@@ -119,6 +120,33 @@ it("upgrades a version 7 index and queues scoring for previously indexed shots",
       expect(
         db.prepare("SELECT stage,status FROM jobs WHERE asset_version=4").all(),
       ).toEqual([{ stage: "score", status: "queued" }]);
+    } finally {
+      db.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("backfills version 8 transcripts into FTS5 and indexes new segments", () => {
+  const dir = mkdtempSync(join(tmpdir(), "v8-"));
+  try {
+    const path = join(dir, "index.sqlite"),
+      old = connect(path);
+    try {
+      old.exec(`CREATE TABLE schema_version(version INTEGER PRIMARY KEY); INSERT INTO schema_version VALUES(8);
+ CREATE TABLE transcripts(id INTEGER PRIMARY KEY,text TEXT NOT NULL); INSERT INTO transcripts VALUES(7,'existing words');`);
+    } finally {
+      old.close();
+    }
+    const db = openIndex(path);
+    try {
+      const hits = db.prepare(
+        "SELECT rowid FROM transcript_fts WHERE transcript_fts MATCH ?",
+      );
+      expect(hits.all("existing")).toEqual([{ rowid: 7 }]);
+      db.exec("INSERT INTO transcripts VALUES(9,'later words')");
+      expect(hits.all("later")).toEqual([{ rowid: 9 }]);
     } finally {
       db.close();
     }

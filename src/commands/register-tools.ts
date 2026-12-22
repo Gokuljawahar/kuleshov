@@ -1,3 +1,4 @@
+import { registerSearchTool } from "./search.js";
 import { registerSetupTool } from "./setup.js";
 import { registerTagTool } from "./tag.js";
 import { FfmpegEngine } from "../ffmpeg/engine.js";
@@ -20,5 +21,6 @@ export function createToolRegistry(
   registerIndexTool(registry);
   registerSetupTool(registry);
   registerTagTool(registry);
+  registerSearchTool(registry);
   return registry;
 }
