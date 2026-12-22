@@ -1,3 +1,4 @@
+import { registerUndoTool } from "./undo.js";
 import { registerPlanTool } from "./plan.js";
 import { registerShotDetailsTools } from "./shot-details.js";
 import { registerSearchTool } from "./search.js";
@@ -26,5 +27,6 @@ export function createToolRegistry(
   registerSearchTool(registry);
   registerShotDetailsTools(registry);
   registerPlanTool(registry);
+  registerUndoTool(registry);
   return registry;
 }
