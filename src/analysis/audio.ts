@@ -60,6 +60,9 @@ export function silenceEvents(output: string, audioEnd: number): AudioEvent[] {
   return events;
 }
 
+// Ignore pauses shorter than half a second in normal speech.
+const minimumSilenceSeconds = 0.5;
+
 export const audio: Stage = {
   name: "audio",
   migration: `CREATE TABLE audio_events(id INTEGER PRIMARY KEY, asset_version INTEGER NOT NULL REFERENCES asset_versions,
@@ -83,7 +86,7 @@ export const audio: Stage = {
       const silence = await measure(
         path,
         "a",
-        "silencedetect=noise=-50dB:d=0.2,ametadata=print:file=-",
+        `silencedetect=noise=-50dB:d=${minimumSilenceSeconds},ametadata=print:file=-`,
       );
       for (const event of windows) events.push(event);
       events.push(...silenceEvents(silence, windows.at(-1)!.end));
