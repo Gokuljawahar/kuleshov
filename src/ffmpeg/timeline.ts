@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { looks } from "../media/looks.js";
+import { clipFilters } from "./finishing.js";
 import type { PreviewRequest, FinalRequest } from "../media/editing.js";
 import type { MediaExecutionOptions } from "../media/media-engine.js";
 import { MediaEditError } from "../media/editing.js";
@@ -33,6 +34,7 @@ export async function renderTimeline(
     const seconds = (boundary - frames) / fps;
     frames = boundary;
     const name = `clip-${i}.mov`;
+    const filters = await clipFilters(clip.finishing, directory, i);
     // Seek early and decode through the in point so it need not be a keyframe.
     const start = clip.inUs / 1e6,
       seek = Math.max(0, start - 1);
@@ -56,7 +58,11 @@ export async function renderTimeline(
         "-map",
         audio ? "0:a:0" : "1:a:0",
         "-vf",
-        `fps=${fps},scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration=1`,
+        [
+          `fps=${fps},scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,setsar=1`,
+          ...filters.video,
+          "tpad=stop_mode=clone:stop_duration=1",
+        ].join(","),
         "-c:v",
         "libx264",
         "-preset",
@@ -67,7 +73,7 @@ export async function renderTimeline(
         "-bf",
         "0",
         "-af",
-        "aresample=48000:first_pts=0,apad",
+        ["aresample=48000:first_pts=0", ...filters.audio, "apad"].join(","),
         "-ar",
         "48000",
         "-ac",
@@ -76,7 +82,7 @@ export async function renderTimeline(
         "pcm_s16le",
         join(directory, name),
       ],
-      options,
+      { ...options, cwd: directory },
     );
     list.push(`file '${name}'\nduration ${ffmpegTime(seconds)}\n`);
   }

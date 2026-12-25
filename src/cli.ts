@@ -9,6 +9,7 @@ function buildHelp(registry: ToolRegistry): string {
   const tools = registry.list();
   const width = Math.max(0, ...tools.map((tool) => tool.name.length));
   return [
+    "Run kuleshov to open the interactive editing studio.",
     "Usage: kuleshov <command> [--json]",
     "",
     "Commands:",
@@ -28,6 +29,10 @@ async function main(args: string[]): Promise<number> {
   let json = args.includes("--json");
   try {
     const registry = createToolRegistry();
+    if (args.length===0 && process.stdin.isTTY && process.stdout.isTTY) {
+      const { runStudio } = await import("./tui/studio.js");
+      return runStudio(registry);
+    }
     const options: CliOptions = {
       project: { type: "string" },
       json: { type: "boolean" },

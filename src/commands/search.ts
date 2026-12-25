@@ -34,6 +34,7 @@ const matches = `WITH hits AS MATERIALIZED (
 )`;
 
 class SearchTool implements Tool<Input, Result> {
+  readonly sharesExcerpts = true;
   readonly name = "search";
   readonly description =
     "Find transcript matches or list indexed shots by interest score";

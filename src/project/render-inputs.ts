@@ -54,7 +54,12 @@ export async function renderInputs(
           }
           sources.set(version, source);
         }
-        clips.push({ path: source.path, inUs: clip.inUs, outUs: clip.outUs });
+        clips.push({
+          path: source.path,
+          inUs: clip.inUs,
+          outUs: clip.outUs,
+          finishing: clip.finishing,
+        });
       }
     return { clips, sources: [...sources.values()] };
   } finally {

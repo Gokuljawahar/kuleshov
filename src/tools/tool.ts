@@ -23,6 +23,7 @@ export type ToolResult =
 export type ToolFailure = { ok: false; error: string };
 
 export interface Tool<Input, Result extends ToolResult> {
+  readonly sharesExcerpts?: boolean;
   readonly name: string;
   readonly description: string;
   readonly inputSchema: z.ZodType<Input>;

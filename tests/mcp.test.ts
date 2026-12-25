@@ -6,6 +6,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { runCommand } from "../src/cli/execute.js";
 import { createToolRegistry } from "../src/commands/register-tools.js";
 import { createMcpServer } from "../src/mcp.js";
@@ -53,11 +54,16 @@ it("uses the project folder selected on the stdio command line", async () => {
     const result = await caller.callTool({ name: "init", arguments: {} });
     expect(result.structuredContent).toMatchObject({ projectFile: join(directory, ".kuleshov", "project.json") });
   } finally { await caller.close(); }
-});
+}, 30000);
 
 it("lists registered tools and advertises boolean overwrite flags", async () => {
   const { tools } = await client.listTools();
   expect(tools.map((tool) => tool.name)).toEqual(registry.list().map((tool) => tool.name));
+  expect(tools).toHaveLength(14);
+  for (const tool of tools) {
+    const registered = registry.get(tool.name);
+    expect(tool.inputSchema).toEqual(z.toJSONSchema(registered.inputSchema, { io: "input" }));
+  }
   for (const tool of tools.filter(({ name }) => ["trim", "concat"].includes(name))) {
     expect(tool.inputSchema.properties).toMatchObject({
       confirm: { type: "boolean" },
@@ -73,6 +79,19 @@ it("returns the same doctor result through CLI JSON and MCP", async () => {
   expect(mcp.structuredContent).toEqual(JSON.parse(cli.lines[0]!.text));
   expect(mcp.structuredContent).toMatchObject({ ok: true, ffmpeg: { version: "fixture" } });
   expect(mcp.isError).toBe(false);
+});
+
+it("requires local consent for the named MCP recipient before sharing indexed excerpts", async () => {
+  const init = registry.get("init");
+  const retrieve = (name: string) => client.callTool({ name, arguments: name === "search" ? {} : { shot: 1 } });
+  await runCommand(init, directory, true, vi.fn(), { privacy: "local" });
+  for (const name of ["search", "describe", "keyframes"])
+    expect((await retrieve(name)).structuredContent).toMatchObject({ok:false,error:expect.stringContaining("locally")});
+  expect((await client.callTool({name:"init",arguments:{privacy:"agent",recipient:"test"}})).isError).toBe(true);
+  await runCommand(init, directory, true, vi.fn(), { privacy: "agent", recipient:"different" });
+  expect((await retrieve("search")).isError).toBe(true);
+  await runCommand(init, directory, true, vi.fn(), { privacy: "agent", recipient:"test" });
+  expect((await retrieve("search")).structuredContent).toMatchObject({ok:true,shots:[]});
 });
 
 it("validates trim inputs and returns an estimate before a forced overwrite", async () => {

@@ -88,6 +88,7 @@ export class ToolRegistry {
     };
 
     this.tools.set(tool.name, {
+      sharesExcerpts: tool.sharesExcerpts,
       name: tool.name,
       description: tool.description,
       inputSchema: tool.inputSchema,

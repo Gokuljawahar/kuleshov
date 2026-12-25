@@ -7,6 +7,7 @@ import {
 import { createFfmpegProgressParser } from "./progress.js";
 
 export interface FfmpegRunOptions extends MediaExecutionOptions {
+  cwd?: string;
   stdoutEncoding?: "utf8" | "latin1";
   durationSeconds?: number | null;
   /** Zero disables the timeout. */
@@ -41,6 +42,7 @@ export async function runFfmpeg(
   args: string[],
   {
     stdoutEncoding = "utf8",
+    cwd,
     durationSeconds,
     timeoutMs = 0,
     signal,
@@ -68,6 +70,7 @@ export async function runFfmpeg(
 
   return new Promise<string>((resolve, reject) => {
     const child = spawn("ffmpeg", args, {
+      cwd,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });

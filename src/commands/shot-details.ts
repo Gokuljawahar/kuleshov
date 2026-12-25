@@ -77,6 +77,7 @@ function describeShot(db: DatabaseSync, context: ProjectContext, id: number) {
 type DescribeResult =
   ({ ok: true } & ReturnType<typeof describeShot>) | ToolFailure;
 class DescribeTool implements Tool<Input, DescribeResult> {
+  readonly sharesExcerpts = true;
   readonly name = "describe";
   readonly description =
     "Read the stored evidence and score breakdown for one shot";
@@ -88,6 +89,7 @@ class DescribeTool implements Tool<Input, DescribeResult> {
 type FramesResult =
   { ok: true; shot: number; keyframes: string[] } | ToolFailure;
 class KeyframesTool implements Tool<Input, FramesResult> {
+  readonly sharesExcerpts = true;
   readonly name = "keyframes";
   readonly description = "Get the cached representative still for a shot";
   readonly inputSchema = schema;

@@ -1,3 +1,4 @@
+import { registerExportTool } from "./export.js";
 import { registerRenderTool } from "./render.js";
 import { registerUndoTool } from "./undo.js";
 import { registerPlanTool } from "./plan.js";
@@ -30,5 +31,6 @@ export function createToolRegistry(
   registerPlanTool(registry);
   registerUndoTool(registry);
   registerRenderTool(registry,engine);
+  registerExportTool(registry);
   return registry;
 }

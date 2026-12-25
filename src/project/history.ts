@@ -7,6 +7,7 @@ import { throwIfMediaCancelled } from "../media/media-engine.js";
 import type { ProjectContext } from "./context.js";
 
 export type HistoryInput =
+  | { tool: "export"; input: { revision: number; format: "otio" | "fcpxml" } }
   | { tool: "trim"; input: { path: string; start: number; end: number } }
   | { tool: "concat"; input: { paths: string[] } }
   | {
@@ -29,7 +30,7 @@ export function relativeHistoryInput(
   root: string,
   entry: HistoryInput,
 ): HistoryInput {
-  if (entry.tool === "render") return entry;
+  if (entry.tool === "render" || entry.tool === "export") return entry;
   if (entry.tool === "trim") {
     return {
       tool: entry.tool,

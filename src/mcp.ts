@@ -28,6 +28,14 @@ export function createMcpServer(registry: ToolRegistry, directory: string): Serv
     try {
       const tool = registry.get(params.name);
       const context = await loadProjectContext(directory, { signal }, tool.name === "index" && params.arguments?.status === true);
+      const recipient = server.getClientVersion()?.name;
+      const project = context.manifest.status === "loaded" ? context.manifest.project : undefined;
+      const mayReadExcerpts = project?.privacy === "agent" && project.recipient === recipient;
+      const grantsAccess = tool.name === "init" && params.arguments?.privacy === "agent";
+      if ((tool.sharesExcerpts && !mayReadExcerpts) ||
+          (grantsAccess && (!mayReadExcerpts || params.arguments?.recipient !== recipient))) {
+        throw new Error(`To share excerpts with this MCP client, run kuleshov init --privacy agent --recipient ${JSON.stringify(recipient ?? "<client name>")} locally.`);
+      }
       const { ok, value: result } = await tool.runForJson(params.arguments ?? {}, context);
       const value = result.status === "confirmation_required" && typeof result.error === "string"
         ? { ...result, error: result.error.replaceAll("--confirm", "confirm: true").replaceAll("--force", "force: true") }

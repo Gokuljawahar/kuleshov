@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { finishingSchema } from "../media/finishing.js";
 
 const minClipUs = 500_000;
 const clip = z.strictObject({
@@ -7,6 +8,7 @@ const clip = z.strictObject({
   inUs: z.int().nonnegative(),
   outUs: z.int().positive(),
   note: z.string().default(""),
+  finishing: finishingSchema.optional(),
 });
 export const planSchema = z.strictObject({
   title: z.string().trim().min(1),

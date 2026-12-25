@@ -12,7 +12,7 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { z } from "zod";
-import { MediaEditError, type EditResult } from "../media/editing.js";
+import { MediaEditError } from "../media/editing.js";
 import { throwIfMediaCancelled } from "../media/media-engine.js";
 import type { ConfirmationRequired } from "../tools/tool.js";
 import type { ProjectContext } from "./context.js";
@@ -142,6 +142,7 @@ function sourceMinutes(
   history: HistoryInput,
 ): number | null {
   if (history.tool === "render") return history.input.durationSeconds / 60;
+  if (history.tool === "export") return 0;
   if (history.tool === "trim")
     return (history.input.end - history.input.start) / 60;
   if (context.manifest.status !== "loaded") return null;
@@ -222,7 +223,7 @@ async function publishOutput(
   };
 }
 
-export async function stageEdit<T extends EditResult>(
+export async function stageEdit<T extends object>(
   context: ProjectContext,
   sources: SourceFile[],
   filename: string,

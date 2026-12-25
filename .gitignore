@@ -3,6 +3,7 @@
 !.env.example
 .kuleshov/
 /footage/
+/content/
 renders/
 /dist/
 /build/

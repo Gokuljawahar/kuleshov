@@ -19,6 +19,7 @@ Milestones live in `docs/PROJECT_PLAN.md` and challenge evidence in `docs/eviden
 Use Node.js 22.13 or newer, with FFmpeg and ffprobe on PATH. Run these commands from the repository root.
 
 - `npm install` installs dependencies from the lockfile.
+- `npm start` opens the terminal editing studio. The installed `kuleshov` entry point also opens the studio with no arguments in an interactive terminal. The studio uses the existing tool registry and starts Codex with a project-scoped MCP connection.
 - `npm run dev -- doctor` runs the CLI directly from TypeScript.
 - `npm run build` compiles the CLI to `dist/`.
 - `node dist/cli.js doctor` runs the compiled CLI. In a footage folder, run `node /path/to/kuleshov/dist/cli.js init --json`.

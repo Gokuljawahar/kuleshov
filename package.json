@@ -13,6 +13,7 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "start": "tsx src/cli.ts",
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsx src/cli.ts",
     "test": "vitest run",
@@ -31,6 +32,7 @@
     "vitest": "^4.1.12"
   },
   "dependencies": {
+    "@inquirer/prompts": "^7.10.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.7"
   }

@@ -1,6 +1,6 @@
 # Kuleshov
 
-Kuleshov is a TypeScript CLI that wraps FFmpeg so coding agents such as Codex can edit videos through chat. Put your footage in a folder, run `kuleshov init`, and ask your agent to do things such as trim the first ten seconds or join clips. The agent calls Kuleshov commands, which run FFmpeg safely and reproducibly.
+Kuleshov is a terminal editing studio. Open it, choose the folder containing your footage, and describe the cut to Codex. The studio indexes the clips and connects the coding agent to Kuleshov's editing tools. FFmpeg runs locally.
 
 The name comes from the Kuleshov effect. Change the shot next to a face and you can change what the audience thinks that person is feeling.
 
@@ -11,6 +11,21 @@ The name comes from the Kuleshov effect. Change the shot next to a face and you 
 - [Codex Evidence Pack](docs/evidence-pack/README.md)
 
 ## Getting started
+
+Run `npm install` once in this checkout, then **`npm start`** in a terminal. With the package installed, open **`kuleshov`**. Use the arrow keys and Enter throughout setup.
+
+1. Choose the content folder. The studio suggests `content/` and creates it if needed. Put source clips directly in this folder.
+2. Check the startup report for FFmpeg, ffprobe, SQLite search support, optional whisper.cpp transcription and Codex. Install the Codex CLI and sign in for agent editing.
+3. Choose **Edit with Codex**. On first use the studio asks whether to share selected excerpts with Codex. It imports and indexes your footage, then asks what you want to make. Try “Make a 30-second cut that opens on the empty platform. Show me the preview before grading it.”
+4. Continue in the same terminal conversation to change timing, apply a look, undo or export. Exit the chat to return to the studio. **Review previews and masters** opens a local render in ffplay when available.
+
+Use **Import footage and build index** to prepare a project locally without starting a conversation. Add new clips, then import again to refresh the index.
+
+Choose **Edit with a reference image** to attach a PNG or JPEG to the Codex brief. For example, ask for a muted platform shot with a red lower third. The selected image is sent to Codex. The agent can propose brightness, contrast, saturation, gamma, a colored title and audio gain on individual clips. Save those choices as a plan revision and render a preview before confirming the master.
+
+Choose **Connect another MCP agent** to display the local server configuration for this project. Add the command and arguments to a client that supports MCP over stdio. To share excerpts, enter that client's reported MCP name in the studio and confirm. The studio launches Codex directly. Other clients manage their own sessions.
+
+### Scripting and automation
 
 Install Node.js 22.13 or newer and ensure `ffmpeg` and `ffprobe` are available on PATH. Run these commands from a fresh checkout.
 
@@ -65,6 +80,19 @@ The editing tools use the primary video and first audio stream. Re-encoded MP4/M
 
 Default renders are MP4 files under `renders/`, named for the input and trim range or the first concat input and clip count. `--output <file>` selects a different output path. An existing output requires `--force` to replace it. Selected inputs and indexed project footage are protected from overwrite, including file aliases. Successful edits append a JSON Lines record containing the timestamp, tool, input paths (and trim times if applicable), and final output path to `.kuleshov/history.jsonl`. History uses forward slashes and paths relative to the project root. Keep footage and renders inside the project when moving it. External files must stay in the same relative location and on the same volume as the project. CLI results still report the absolute output path.
 
+## Render and hand off a saved cut
+
+From a footage folder, use the same revision for the master and both timelines. The first final-render invocation returns an estimate. The second starts encoding.
+
+```sh
+kuleshov render --final --version 2 --look warm --json
+kuleshov render --final --version 2 --look warm --confirm --json
+kuleshov export --revision 2 --format otio --json
+kuleshov export --revision 2 --format fcpxml --json
+```
+
+The timeline files use local file URLs for the originals. Relink those sources after moving the media to another machine. The master contains the selected look, framing and stereo mix. The local MCP server exposes the same fourteen tools through `kuleshov mcp --project <folder>`.
+
 ## Architecture
 
 ```text
@@ -102,7 +130,7 @@ The integration tests generate their own test footage and skip when the required
 - [ ] Public GitHub repository with visible, meaningful commits
 - [x] Root AGENTS.md
 - [ ] Evidence Pack covering all eight official lifecycle stages, with model and reasoning effort logged per task
-- [ ] Live URL or runnable release
+- [x] Runnable local release candidate documented in the [rehearsal report](docs/evidence-pack/rehearsal.md)
 - [ ] Entry submitted through the Submit Your Build Google Form
 
 Owner — Gokul Jawahar. GitHub username: [Gokuljawahar](https://github.com/Gokuljawahar).

@@ -1,4 +1,5 @@
 import type { Look } from "./looks.js";
+import type { ClipFinishing } from "./finishing.js";
 export interface TrimRequest {
   input: string;
   output: string;
@@ -26,6 +27,7 @@ export class MediaEditError extends Error {
 }
 
 export interface PreviewClip {
+  finishing?: ClipFinishing;
   path: string;
   inUs: number;
   outUs: number;
