@@ -2,6 +2,8 @@
 
 [December 24 rehearsal, release candidate and verification](rehearsal.md)
 
+[Judging rubric](RUBRIC.md) | [Internal scorecard](SCORECARD.md) | [Session evidence and upload process](session-evidence.md)
+
 ## Lifecycle evidence index
 
 The stages below follow the [organizer's project submission form](https://docs.google.com/forms/d/e/1FAIpQLScmhNGybHj5MBDIqfYy_u_bZWBR7xec9_VbiInaSVbRYESVjg/viewform).
@@ -17,7 +19,7 @@ The stages below follow the [organizer's project submission form](https://docs.g
 | [Ship](stage-packaging.md) | [Runnable workshop release](https://github.com/Gokuljawahar/kuleshov/releases/tag/v0.1.0-workshop) and verified local install |
 | [Automate](stage-automate.md) | GitHub Actions, shared MCP and CLI tools, skill and job recovery |
 
-The [model and effort log](model-effort-log.md) includes verified December 26 and 27 entries. It preserves the labels used during those sessions. The earliest scaffold metadata is unavailable. The submission file summarizes task exchanges and verification. Historical token usage and complete chat records are unavailable in that file.
+The [model and effort log](model-effort-log.md) includes verified December 26 and 27 entries. It preserves the labels used during those sessions. The [session evidence audit](session-evidence.md) explains which timestamps, prompts, responses and token counts are recoverable and how the local draft handles redaction and missing fields.
 
 The [organizer's challenge page](https://www.geeksforgeeks.org/build-with-codex-access-code#challenge) specifies a one-month window. With the December 10, 2026 workshop date, the calendar deadline is January 10, 2027. The organizer materials examined give no cutoff time. Submission confirmation is pending.
 

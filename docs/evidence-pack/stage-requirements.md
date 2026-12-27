@@ -12,6 +12,6 @@ Codex translated the requirements into CLI and MCP contracts, milestones, and di
 
 The plan records the gates. The rehearsal reports actual outcomes such as unchanged source hashes, frame counts, and cut-list verification. Owner acceptance is pending.
 
-[Project plan](../PROJECT_PLAN.md) ? [Rehearsal](rehearsal.md) ? [Model and effort log](model-effort-log.md)
+[Project plan](../PROJECT_PLAN.md) · [Rehearsal](rehearsal.md) · [Model and effort log](model-effort-log.md)
 
-[Design decisions](design.md) ? [Production architecture](../ARCHITECTURE_PRODUCTION.md)
+[Design decisions](design.md) · [Production architecture](../ARCHITECTURE_PRODUCTION.md)

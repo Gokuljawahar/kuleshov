@@ -12,4 +12,4 @@ Codex added a GitHub Actions matrix for Windows, Ubuntu and macOS and applied th
 
 The application merge passed all three platform jobs. Generated integration fixtures exercise the real FFmpeg path. The rehearsal also verified index resumption and reuse of a completed encode after an interrupted render.
 
-[Workflow](../../.github/workflows/ci.yml) ? [Passing matrix run](https://github.com/Gokuljawahar/kuleshov/actions/runs/52055297664) ? [TypeScript quality skill](../../.agents/skills/typescript-quality/SKILL.md) ? [Rehearsal](rehearsal.md)
+[Workflow](../../.github/workflows/ci.yml) · [Passing matrix run](https://github.com/Gokuljawahar/kuleshov/actions/runs/52055297664) · [TypeScript quality skill](../../.agents/skills/typescript-quality/SKILL.md) · [Rehearsal](rehearsal.md)

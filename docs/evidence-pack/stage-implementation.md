@@ -12,4 +12,4 @@ Codex used the repository guide and TypeScript skill to implement and test chang
 
 The public history contains focused commits for retrieval, previews, final renders, and the studio. PR #1 adds alternate cuts, protected story ranges, and long-job recovery.
 
-[Commits](https://github.com/Gokuljawahar/kuleshov/commits/main/) ? [PR #1](https://github.com/Gokuljawahar/kuleshov/pull/1) ? [Model and effort log](model-effort-log.md)
+[Commits](https://github.com/Gokuljawahar/kuleshov/commits/main/) · [PR #1](https://github.com/Gokuljawahar/kuleshov/pull/1) · [Model and effort log](model-effort-log.md)
