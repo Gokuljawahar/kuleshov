@@ -1,6 +1,6 @@
 # Motion spread experiment result
 
-Recorded 27 December 2026. The [pre-implementation protocol](motion-spread-protocol.md) remains unchanged. The experimental implementation at local commit `d590c07` stays unmerged on `codex/motion-search-spread`. No tuning or repeat gameplay run followed the failed acceptance check.
+Recorded 27 December 2026. The [pre-implementation protocol](motion-spread-protocol.md) remains unchanged. The experimental implementation at local commit `d590c07` stays unmerged as a [rejected experiment](https://github.com/Gokuljawahar/kuleshov/tree/archive/spread-experiment). No tuning or repeat gameplay run followed the failed acceptance check.
 
 | Fixture | Current motion | Spread | Matched even spacing |
 | --- | ---: | ---: | ---: |
