@@ -163,6 +163,14 @@ it("requires local consent for the named MCP recipient before sharing indexed ex
     ok: true,
     shots: [],
   });
+});
+
+it("checks MCP consent for sampled keyframes before returning results", async () => {
+  const init = registry.get("init");
+  await runCommand(init, directory, true, vi.fn(), {
+    privacy: "agent",
+    recipient: "test",
+  });
   const sample = () =>
     client.callTool({
       name: "keyframes",
