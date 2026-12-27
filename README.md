@@ -174,11 +174,13 @@ The integration tests generate their own test footage and skip when the required
 
 ## Build Challenge submission
 
-- [ ] Public GitHub repository with visible, meaningful commits
+[Watch the 23-second studio walkthrough](https://github.com/Gokuljawahar/kuleshov/releases/tag/workshop-demo).
+
+- [x] [Public GitHub repository with visible, meaningful commits](https://github.com/Gokuljawahar/kuleshov/commits/main/)
 - [x] Root AGENTS.md
-- [ ] Evidence Pack covering all eight official lifecycle stages, with model and reasoning effort logged per task
+- [ ] [Evidence Pack](docs/evidence-pack/README.md) covering all eight official lifecycle stages, with model and reasoning effort logged per task
 - [x] Runnable local release candidate documented in the [rehearsal report](docs/evidence-pack/rehearsal.md)
-- [ ] Entry submitted through the Submit Your Build Google Form
+- [ ] Entry submitted through the [Submit Your Build Google Form](https://forms.gle/fsh5LvBNnS5hYz4f9)
 
 Owner — Gokul Jawahar. GitHub username: [Gokuljawahar](https://github.com/Gokuljawahar).
 
