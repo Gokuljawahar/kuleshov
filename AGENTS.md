@@ -39,4 +39,14 @@ Use short, imperative commit subjects such as `Add input validation`. Keep commi
 
 ## Agent Startup and Evidence
 
-Read this guide and the project plan at session start. Read and apply the mandatory [typescript-quality skill](.agents/skills/typescript-quality/SKILL.md) on every task in this repository. Every task must be logged in `docs/evidence-pack/model-effort-log.md` with its date, workshop stage, exact model, reasoning effort, rationale, and verification evidence. Obtain the model and reasoning effort from Codex `/status` or the current session's turn metadata before logging a task. Add stage outcomes to the matching Evidence Pack file once the official names are supplied. Workshop-specific startup steps are pending the workshop notes.
+Read this guide and the project plan at session start. Read and apply the mandatory [typescript-quality skill](.agents/skills/typescript-quality/SKILL.md) on every task in this repository. Every task must be logged in `docs/evidence-pack/model-effort-log.md` with its date, workshop stage, exact model, reasoning effort, rationale, and verification evidence. Obtain the model and reasoning effort from Codex `/status` or the current session's turn metadata before logging a task. Use the official stage names in the evidence index.
+
+## Challenge rubric
+
+Follow the [challenge rubric](docs/evidence-pack/RUBRIC.md) for remaining challenge work.
+
+- Before a task, name the official stage and criterion it supports.
+- Choose a model and reasoning effort that fit the task, and say why.
+- After a task, update the official stage page and model-effort log with verified evidence.
+- Run the [challenge-score skill](.agents/skills/challenge-score/SKILL.md) after each milestone and before a release.
+- Add features only when they help Kuleshov's users.

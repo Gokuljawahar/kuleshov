@@ -118,6 +118,6 @@ sections document the full footage rehearsals.
 The [23-second studio walkthrough](https://github.com/Gokuljawahar/kuleshov/releases/tag/workshop-demo) uses excerpts from the installed Windows terminal session and the actual
 synthetic preview. The session opened a six-source project, found timed motion ranges, compared revision 1 with
 revision 2, and rendered the inactive revision 2 while revision 1 remained active. FFprobe verified the alternate
-preview at 960 ? 540 and 60 seconds. The public walkthrough is silent and contains only synthetic media.
+preview at 960 × 540 and 60 seconds. The public walkthrough is silent and contains only synthetic media.
 
 The [public workshop release](https://github.com/Gokuljawahar/kuleshov/releases/tag/v0.1.0-workshop) provides the tested tarball built from application merge `e0f422d`.

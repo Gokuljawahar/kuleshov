@@ -12,4 +12,6 @@ Codex updated the README, project plan and rehearsal as the studio gained local 
 
 The public README covers installation, startup, optional executables and CLI use. The rehearsal documents the package smoke install and reports limitations from synthetic, spacewalk and gameplay trials. A published walkthrough shows the actual studio workflow through terminal excerpts and its verified render. Submission documentation link checks verified local targets.
 
-[README](../../README.md) ? [Architecture](../ARCHITECTURE_PRODUCTION.md) ? [Rehearsal](rehearsal.md) ? [Walkthrough](https://github.com/Gokuljawahar/kuleshov/releases/tag/workshop-demo) ? [Model and effort log](model-effort-log.md)
+[README](../../README.md) · [Architecture](../ARCHITECTURE_PRODUCTION.md) · [Rehearsal](rehearsal.md) · [Walkthrough](https://github.com/Gokuljawahar/kuleshov/releases/tag/workshop-demo) · [Model and effort log](model-effort-log.md)
+
+The rubric setup recovered turn timestamps and token counters alongside prompts, public responses, model and effort from the local Codex logs. The repository documents the method and limits. A redacted review draft stays local. [Session evidence audit](session-evidence.md)
