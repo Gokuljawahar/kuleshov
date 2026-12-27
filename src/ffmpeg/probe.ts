@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { sourceColorTags } from "../media/color.js";
 import {
   FileProbeError,
   throwIfMediaCancelled,
@@ -45,7 +46,9 @@ export function parseProbeOutput(output: string): VideoMetadata {
   }
 
   const format = asRecord(data?.format);
+  const color = sourceColorTags.parse(stream);
   return {
+    ...(Object.keys(color).length && { color }),
     durationSeconds:
       parseDuration(format?.duration) ?? parseDuration(stream.duration) ?? null,
     resolution: { width, height },
@@ -67,7 +70,7 @@ export async function probeVideo(
         "-select_streams",
         "v:0",
         "-show_entries",
-        "format=duration:stream=duration,width,height,codec_name",
+        "format=duration:stream=duration,width,height,codec_name,color_primaries,color_transfer,color_space,color_range",
         "-of",
         "json",
         "-i",

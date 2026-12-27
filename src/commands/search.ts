@@ -2,14 +2,35 @@
 import type { ProjectContext } from "../project/context.js";
 import { ToolRegistryError, type ToolRegistry } from "../tools/registry.js";
 import type { Tool, ToolFailure } from "../tools/tool.js";
+import { searchMoments, type Moment } from "./search-moments.js";
 import { resultLines, shotTags, withShotIndex } from "./retrieval.js";
 
-const schema = z.strictObject({
-  query: z.string().trim().optional(),
-  minScore: z.number().min(0).max(100).optional(),
-  tag: z.enum(["keep", "favorite", "laugh"]).optional(),
-  limit: z.number().int().positive().optional(),
-});
+const schema = z
+  .strictObject({
+    query: z.string().trim().max(240).optional(),
+    minScore: z.number().min(0).max(100).optional(),
+    tag: z.enum(["keep", "favorite", "laugh"]).optional(),
+    limit: z.number().int().min(1).max(100).optional(),
+    moments: z.boolean().optional(),
+    signal: z.enum(["motion", "audio", "speech"]).optional(),
+    file: z.string().min(1).optional(),
+    startUs: z.int().nonnegative().optional(),
+    endUs: z.int().positive().optional(),
+  })
+  .refine(
+    (input) => !input.signal || (input.moments && !input.query),
+    "Use a signal filter with moment search and without transcript text.",
+  )
+  .refine(
+    ({ file, startUs, endUs, moments }) =>
+      (file === undefined && startUs === undefined && endUs === undefined) ||
+      moments === true,
+    "Use source and time filters with moment search.",
+  )
+  .refine(
+    ({ startUs, endUs }) => endUs === undefined || (startUs ?? 0) < endUs,
+    "The moment search end must be after the start.",
+  );
 type Input = z.infer<typeof schema>;
 interface Hit {
   shot: number;
@@ -20,7 +41,8 @@ interface Hit {
   tags: string[];
   snippet: string | null;
 }
-type Result = { ok: true; shots: Hit[] } | ToolFailure;
+type Result =
+  ({ ok: true } & ({ shots: Hit[] } | { moments: Moment[] })) | ToolFailure;
 
 // Materialize snippets while the FTS cursor is active, then choose the best segment per shot.
 const matches = `WITH hits AS MATERIALIZED (
@@ -37,9 +59,13 @@ class SearchTool implements Tool<Input, Result> {
   readonly sharesExcerpts = true;
   readonly name = "search";
   readonly description =
-    "Find transcript matches or list indexed shots by interest score";
+    "Find timed transcript, motion, or audio moments, or list indexed shots";
   readonly inputSchema = schema;
   async run(input: Input, context: ProjectContext): Promise<Result> {
+    if (input.moments)
+      return withShotIndex(context, (db) => ({
+        moments: searchMoments(db, input),
+      }));
     return withShotIndex(context, (db) => {
       const query = input.query;
       const rows = db
@@ -66,7 +92,8 @@ class SearchTool implements Tool<Input, Result> {
           startUs: Number(row.startUs),
           endUs: Number(row.endUs),
           score: row.score === null ? null : Number(row.score),
-          snippet: row.snippet === null ? null : String(row.snippet),
+          snippet:
+            row.snippet === null ? null : String(row.snippet).slice(0, 320),
           tags: shotTags(db, Number(row.shot)),
         })),
       };
@@ -78,11 +105,16 @@ export function registerSearchTool(registry: ToolRegistry): void {
     text: resultLines,
     cli: {
       usage:
-        '["<text>"] [--min-score N] [--tag keep|favorite|laugh] [--limit N]',
+        '["<text>"] [--min-score N] [--tag keep|favorite|laugh] [--limit N] [--moments [--signal motion|audio|speech] [--file PATH] [--start-us N] [--end-us N]]',
       options: {
         "min-score": { type: "string" },
         tag: { type: "string" },
         limit: { type: "string" },
+        moments: { type: "boolean" },
+        signal: { type: "string" },
+        file: { type: "string" },
+        "start-us": { type: "string" },
+        "end-us": { type: "string" },
       },
       input(positionals, values) {
         if (positionals.length > 1)
@@ -90,6 +122,17 @@ export function registerSearchTool(registry: ToolRegistry): void {
         return {
           query: positionals[0],
           tag: values.tag,
+          moments: values.moments,
+          signal: values.signal,
+          file: values.file,
+          startUs:
+            values["start-us"] === undefined
+              ? undefined
+              : Number(values["start-us"]),
+          endUs:
+            values["end-us"] === undefined
+              ? undefined
+              : Number(values["end-us"]),
           minScore:
             values["min-score"] === undefined
               ? undefined

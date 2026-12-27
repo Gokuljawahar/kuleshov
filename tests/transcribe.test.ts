@@ -2,6 +2,8 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { createToolRegistry } from "../src/commands/register-tools.js";
+import { loadProjectContext } from "../src/project/context.js";
 import { openIndex } from "../src/project/database.js";
 import { runJobs, stageCounts } from "../src/project/jobs.js";
 import { recognize } from "../src/whisper/runner.js";
@@ -78,6 +80,8 @@ it("skips unavailable transcription and resumes it after installation without re
   try {
     const model = join(root, "model.bin");
     await writeFile(model, "test model");
+    await mkdir(join(dir, "cache", "proxies"), { recursive: true });
+    await writeFile(join(dir, "cache", "proxies", "1.mp4"), "mock proxy");
     vi.stubEnv("KULESHOV_WHISPER_MODEL", model);
     vi.stubEnv("KULESHOV_WHISPER_BIN", join(root, "missing"));
     db.exec(`INSERT INTO assets(path) VALUES ('clip.mp4');
@@ -95,6 +99,37 @@ it("skips unavailable transcription and resumes it after installation without re
     expect(await runJobs(dir, true)).toEqual(skipped);
     vi.stubEnv("KULESHOV_WHISPER_BIN", process.execPath);
     vi.mocked(recognize).mockResolvedValue(recording);
+    const controller = new AbortController();
+    expect(
+      await runJobs(dir, true, {
+        signal: controller.signal,
+        onProgress: ({ stage, stagePercent }) => {
+          if (
+            stage === "Transcribing audio" &&
+            stagePercent !== undefined &&
+            stagePercent < 100
+          )
+            controller.abort();
+        },
+      }),
+    ).toEqual({ done: 7, pending: 1, failed: 0, skipped: 0 });
+    expect(
+      db
+        .prepare(
+          "SELECT count(*) AS n FROM transcript_fts WHERE transcript_fts MATCH 'Americans'",
+        )
+        .get()?.n,
+    ).toBe(1);
+    expect(
+      await createToolRegistry()
+        .get("index")
+        .run({ status: true }, await loadProjectContext(root)),
+    ).toMatchObject({
+      sections: [
+        { file: "clip.mp4", stage: "transcribe", throughUs: 600_000_000 },
+      ],
+    });
+    expect(recognize).toHaveBeenCalledTimes(1);
     expect(await runJobs(dir, true)).toEqual({
       done: 8,
       pending: 0,
@@ -104,6 +139,7 @@ it("skips unavailable transcription and resumes it after installation without re
     expect(recognize).toHaveBeenCalledTimes(2);
     expect(runFfmpeg).toHaveBeenCalledWith(
       expect.arrayContaining(["-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"]),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(
       db

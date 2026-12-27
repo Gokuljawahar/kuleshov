@@ -1,3 +1,4 @@
+import type { SourceColor } from "./color.js";
 import type {
   ConcatRequest,
   EditResult,
@@ -7,6 +8,7 @@ import type {
 } from "./editing.js";
 
 export interface VideoMetadata {
+  color?: SourceColor;
   durationSeconds: number | null;
   resolution: { width: number; height: number };
   codec: string;
@@ -22,10 +24,14 @@ export class FileProbeError extends Error {
 export interface MediaProgress {
   timeSeconds: number;
   percent: number;
+  stage?: string;
+  detail?: string;
+  stagePercent?: number;
 }
 
 export interface MediaExecutionOptions {
   signal?: AbortSignal;
+  renderCheckpointDirectory?: string;
   onProgress?: (progress: MediaProgress) => void;
 }
 

@@ -17,14 +17,17 @@ export async function clipFilters(
   if (title) {
     const file = `title-${index}.txt`;
     await writeFile(join(directory, file), title.text, { flag: "wx" });
-    // Windows FFmpeg distributions can include FreeType without a Fontconfig database.
+    // Use native system fonts on builds without a Fontconfig database.
+    const systemFont =
+      process.platform === "win32"
+        ? join(process.env.SystemRoot ?? "C:/Windows", "Fonts", "segoeui.ttf")
+        : process.platform === "darwin"
+          ? "/System/Library/Fonts/Supplemental/Arial.ttf"
+          : undefined;
     let font = "";
-    if (process.platform === "win32") {
+    if (systemFont) {
       const name = "studio-title.ttf";
-      await copyFile(
-        join(process.env.SystemRoot ?? "C:/Windows", "Fonts", "segoeui.ttf"),
-        join(directory, name),
-      );
+      await copyFile(systemFont, join(directory, name));
       font = `fontfile=${name}:`;
     }
     const y = title.position === "center" ? "(h-text_h)/2" : "h*0.82-text_h/2";

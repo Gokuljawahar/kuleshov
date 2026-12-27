@@ -27,7 +27,7 @@ Use Node.js 22.13 or newer, with FFmpeg and ffprobe on PATH. Run these commands 
 - `npm test` runs Vitest, including real FFmpeg/ffprobe integration tests that generate footage and verify trim and concat output durations when the executables are installed.
 - `npm run lint` runs ESLint, `npm run typecheck` checks TypeScript, and `npm run format` formats files using Prettier.
 
-CI runs lint, typecheck, test, and build using these same commands. Keep these instructions current when adding tooling.
+CI runs lint, typecheck, test, and build on Windows, Linux, and macOS using these same commands. Keep these instructions current when adding tooling.
 
 ## Coding Style and Testing
 

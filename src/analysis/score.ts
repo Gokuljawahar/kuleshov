@@ -190,7 +190,13 @@ export const score: Stage = {
   migration:
     "ALTER TABLE shots ADD COLUMN motion_peak REAL; ALTER TABLE shots ADD COLUMN score INTEGER; ALTER TABLE shots ADD COLUMN speech REAL; ALTER TABLE shots ADD COLUMN sound REAL; ALTER TABLE shots ADD COLUMN motion_factor REAL; ALTER TABLE shots ADD COLUMN length_factor REAL; ALTER TABLE shots ADD COLUMN variety_factor REAL; ALTER TABLE shots ADD COLUMN director_factor REAL; ALTER TABLE shots ADD COLUMN speech_points REAL; ALTER TABLE shots ADD COLUMN sound_points REAL; ALTER TABLE shots ADD COLUMN motion_points REAL; ALTER TABLE shots ADD COLUMN length_points REAL; ALTER TABLE shots ADD COLUMN variety_points REAL; ALTER TABLE shots ADD COLUMN director_points REAL; ALTER TABLE shots ADD COLUMN factor_json TEXT; ALTER TABLE shots ADD COLUMN contribution_json TEXT; ALTER TABLE shots ADD COLUMN strongest_event_us INTEGER; ALTER TABLE shots ADD COLUMN scoring_version TEXT; ALTER TABLE shots ADD COLUMN unavailable_json TEXT; CREATE TABLE director_tags(shot INTEGER NOT NULL REFERENCES shots, tag TEXT NOT NULL CHECK(tag IN ('keep','avoid','favorite','laugh')), PRIMARY KEY(shot,tag));",
   async run(context) {
-    await scoreShots(context.db, dirname(context.directory), context.version);
+    await scoreShots(
+      context.db,
+      dirname(context.directory),
+      context.version,
+      undefined,
+      context.onProgress,
+    );
   },
 };
 
@@ -211,6 +217,7 @@ async function scoreShots(
   root: string,
   version: number,
   shotId?: number,
+  onProgress?: (percent: number) => void,
 ): Promise<void> {
   const artifact = db
     .prepare(
@@ -250,7 +257,7 @@ async function scoreShots(
         (Number(prior.start_us) + Number(prior.end_us)) / 2,
       );
   }
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     const current = await samples(
       proxy,
       (Number(row.start_us) + Number(row.end_us)) / 2,
@@ -260,13 +267,11 @@ async function scoreShots(
       end: Number(row.end_us),
       motion: row.motion === null ? null : Number(row.motion),
       motionPeak: row.motion_peak === null ? null : Number(row.motion_peak),
-      transcript: transcript
-        .all(version)
-        .map((s) => ({
-          start: Number(s.start_us),
-          end: Number(s.end_us),
-          text: String(s.text),
-        })),
+      transcript: transcript.all(version).map((s) => ({
+        start: Number(s.start_us),
+        end: Number(s.end_us),
+        text: String(s.text),
+      })),
       audio: audio.all(version).map((e) => ({
         start: Number(e.start_us),
         end: Number(e.end_us),
@@ -299,5 +304,6 @@ async function scoreShots(
       row.id!,
     );
     previous = current;
+    onProgress?.(((index + 1) / rows.length) * 100);
   }
 }

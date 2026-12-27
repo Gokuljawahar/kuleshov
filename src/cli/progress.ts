@@ -10,18 +10,40 @@ export function createProgressReporter(
   write: (text: string) => void,
   label = "FFmpeg",
 ): ProgressReporter {
-  let started = false;
+  let previousWidth = 0;
+  let previousLine = "";
 
   return {
-    onProgress({ percent }) {
+    onProgress({ percent, stage, detail, stagePercent }) {
       if (json) return;
-      started = true;
-      write(`\r${label}: ${percent.toFixed(1).padStart(5)}%`);
+      const bounded = Math.max(0, Math.min(percent, 100));
+      const percentage = bounded.toFixed(1).padStart(5);
+      const columns = process.stderr.columns || Infinity;
+      const barWidth = columns < 100 ? 10 : 20;
+      const filled = Math.floor((bounded / 100) * barWidth);
+      const bar = stage
+        ? `[${"=".repeat(filled)}${"-".repeat(barWidth - filled)}] `
+        : "";
+      const stageText =
+        stagePercent === undefined
+          ? stage
+          : `${stage} ${Math.floor(stagePercent * 10) / 10}%`;
+      const line = [`${label}: ${bar}${percentage}%`, stageText, detail]
+        .filter(Boolean)
+        .join(" | ")
+        .replace(/\p{Cc}/gu, " ");
+      const visible =
+        line.length >= columns ? line.slice(0, columns - 2) + "?" : line;
+      if (visible === previousLine) return;
+      previousLine = visible;
+      write(`\r${visible.padEnd(Math.min(previousWidth, columns - 1))}`);
+      previousWidth = visible.length;
     },
     finish() {
-      if (!started) return;
+      if (!previousWidth) return;
       write("\n");
-      started = false;
+      previousWidth = 0;
+      previousLine = "";
     },
   };
 }

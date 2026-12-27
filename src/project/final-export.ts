@@ -8,6 +8,7 @@ import { exclusiveCopy, protectedSources, sameIdentity } from "./edit-files.js";
 import { commitWithHistory } from "./history.js";
 import { renderInputs } from "./render-inputs.js";
 import type { EditPlan } from "./edit-plan.js";
+import { renderDurationUs } from "./edit-plan.js";
 import type { Look } from "../media/looks.js";
 import type { MediaEngine } from "../media/media-engine.js";
 import { MediaEditError } from "../media/editing.js";
@@ -57,9 +58,7 @@ export async function finalExport(
   const start = performance.now(),
     { version, height, look } = options;
   const base = exportName(plan.title, version);
-  const duration = plan.beats
-    .flatMap((b) => b.clips)
-    .reduce((sum, c) => sum + (c.outUs - c.inUs) / 1e6, 0);
+  const duration = renderDurationUs(plan) / 1e6;
   const outputBytes = Math.ceil(
     duration * (height === 1080 ? 1000000 : 600000),
   );
@@ -81,7 +80,11 @@ export async function finalExport(
         fees: "None (local FFmpeg)",
       },
     };
-  const { sources, clips } = await renderInputs(context, plan, "final");
+  const { sources, clips, audio, cutaways } = await renderInputs(
+    context,
+    plan,
+    "final",
+  );
   const protectedFiles = await protectedSources(context, sources);
   const dir = join(context.root, "exports");
   await mkdir(dir, { recursive: true });
@@ -89,8 +92,17 @@ export async function finalExport(
   try {
     const staged = join(stage, "master.mp4");
     const durationSeconds = await engine.final(
-      { clips, output: staged, height, look },
-      context.execution,
+      { clips, audio, cutaways, output: staged, height, look },
+      duration >= 600
+        ? {
+            ...context.execution,
+            renderCheckpointDirectory: join(
+              context.metadataDirectory,
+              "cache",
+              "render-segments",
+            ),
+          }
+        : context.execution,
     );
     const hash = createHash("sha256");
     for await (const chunk of createReadStream(staged)) hash.update(chunk);

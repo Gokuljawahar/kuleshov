@@ -1,6 +1,6 @@
 ﻿import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { openIndex } from "../project/database.js";
+import { openIndex, openReadIndex } from "../project/database.js";
 import type { ProjectContext } from "../project/context.js";
 import type { OutputLine } from "../tools/registry.js";
 import type { ToolFailure } from "../tools/tool.js";
@@ -8,6 +8,7 @@ import type { ToolFailure } from "../tools/tool.js";
 export async function withShotIndex<T extends object>(
   context: ProjectContext,
   read: (db: DatabaseSync) => T | Promise<T>,
+  write = false,
 ): Promise<({ ok: true } & T) | ToolFailure> {
   if (context.manifest.status !== "loaded" || !context.manifest.project.privacy)
     return {
@@ -17,7 +18,9 @@ export async function withShotIndex<T extends object>(
     };
   let db: DatabaseSync | undefined;
   try {
-    db = openIndex(join(context.metadataDirectory, "index.sqlite"));
+    db = (write ? openIndex : openReadIndex)(
+      join(context.metadataDirectory, "index.sqlite"),
+    );
     return { ok: true, ...(await read(db)) };
   } catch (error) {
     return {

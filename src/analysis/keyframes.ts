@@ -86,13 +86,13 @@ export const keyframes: Stage = {
   name: "keyframes",
   migration: `CREATE TABLE keyframes(shot INTEGER PRIMARY KEY REFERENCES shots,
     artifact INTEGER NOT NULL UNIQUE REFERENCES artifacts, time_us INTEGER NOT NULL);`,
-  async run({ db, directory, version }) {
+  async run({ db, directory, version, onProgress }) {
     const rows = db
       .prepare(
         "SELECT id,start_us,end_us FROM shots WHERE asset_version=? ORDER BY start_us",
       )
       .all(version);
-    for (const shot of rows)
+    for (const [index, shot] of rows.entries()) {
       await ensureKeyframe(
         db,
         directory,
@@ -101,5 +101,7 @@ export const keyframes: Stage = {
         Number(shot.start_us),
         Number(shot.end_us),
       );
+      onProgress?.(((index + 1) / rows.length) * 100);
+    }
   },
 };

@@ -32,19 +32,31 @@ export function measure(
   path: string,
   stream: "v" | "a",
   filter: string,
+  section?: { startUs: number; endUs: number; signal?: AbortSignal },
 ): Promise<string> {
-  return runFfmpeg([
-    "-nostdin",
-    "-v",
-    "error",
-    "-i",
-    path,
-    "-map",
-    "0:" + stream + ":0",
-    "-" + stream + "f",
-    filter,
-    "-f",
-    "null",
-    "-",
-  ]);
+  return runFfmpeg(
+    [
+      "-nostdin",
+      "-v",
+      "error",
+      ...(section
+        ? [
+            "-ss",
+            String(section.startUs / 1e6),
+            "-t",
+            String((section.endUs - section.startUs) / 1e6),
+          ]
+        : []),
+      "-i",
+      path,
+      "-map",
+      "0:" + stream + ":0",
+      "-" + stream + "f",
+      filter,
+      "-f",
+      "null",
+      "-",
+    ],
+    section ? { signal: section.signal } : undefined,
+  );
 }

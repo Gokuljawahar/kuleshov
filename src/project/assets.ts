@@ -3,6 +3,7 @@ import { open } from "node:fs/promises";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { VideoMetadata } from "../media/media-engine.js";
+import { sourceColorTags } from "../media/color.js";
 
 export async function sample(
   path: string,
@@ -34,11 +35,13 @@ export async function sample(
 }
 
 const cachedStream = z.object({
+  id: z.number(),
   fingerprint: z.string(),
   duration: z.number().nullable(),
   codec: z.string(),
   width: z.number(),
   height: z.number(),
+  color_json: z.string().nullable(),
 });
 
 export async function ingestAsset(
@@ -50,17 +53,27 @@ export async function ingestAsset(
   const { size, mtimeMs, fingerprint } = await sample(absolute);
   const row = db
     .prepare(
-      `SELECT v.fingerprint, v.duration, s.codec, s.width, s.height
+      `SELECT v.id, v.fingerprint, v.duration, s.codec, s.width, s.height, s.color_json
     FROM assets a JOIN asset_versions v ON a.id=v.asset JOIN streams s ON s.asset_version=v.id
     WHERE a.path=? ORDER BY v.id DESC LIMIT 1`,
     )
     .get(path);
   if (row?.fingerprint === fingerprint) {
     const cached = cachedStream.parse(row);
+    let color = cached.color_json;
+    if (color === null) {
+      color = JSON.stringify((await probe()).color ?? {});
+      db.prepare("UPDATE streams SET color_json=? WHERE asset_version=?").run(
+        color,
+        cached.id,
+      );
+    }
+    const tags = sourceColorTags.parse(JSON.parse(color));
     return {
       durationSeconds: cached.duration,
       codec: cached.codec,
       resolution: { width: cached.width, height: cached.height },
+      ...(Object.keys(tags).length && { color: tags }),
     };
   }
   const metadata = await probe();
@@ -80,12 +93,13 @@ export async function ingestAsset(
       path,
     ).lastInsertRowid;
   db.prepare(
-    "INSERT INTO streams(asset_version,codec,width,height) VALUES (?,?,?,?)",
+    "INSERT INTO streams(asset_version,codec,width,height,color_json) VALUES (?,?,?,?,?)",
   ).run(
     version,
     metadata.codec,
     metadata.resolution.width,
     metadata.resolution.height,
+    JSON.stringify(metadata.color ?? {}),
   );
   db.prepare("INSERT INTO jobs(asset_version,stage) VALUES (?,'probe')").run(
     version,

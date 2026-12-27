@@ -14,7 +14,7 @@ export function createFfmpegProgressParser(
 
   function report(line: string): void {
     const match =
-      /(?:^|\s)time=\s*(-?)(\d+):([0-5]\d):([0-5]\d(?:\.\d+)?)(?=\s|$)/.exec(
+      /(?:^out_|^|\s)time=\s*(-?)(\d+):([0-5]\d):([0-5]\d(?:\.\d+)?)(?=\s|$)/.exec(
         line,
       );
     if (!match) return;

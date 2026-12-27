@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { EditPlan } from "./edit-plan.js";
+import { planClips, type EditPlan } from "./edit-plan.js";
 import type { PreviewClip } from "../media/editing.js";
 
 const fps = 24;
@@ -11,7 +11,7 @@ const time = (value: number) => ({
 });
 const item = { metadata: {}, effects: [], markers: [], source_range: null };
 
-function attribute(value: string): string {
+export function xmlAttribute(value: string): string {
   for (const ch of value) {
     const code = ch.codePointAt(0)!;
     if (
@@ -44,7 +44,7 @@ export function timelineDocument(
   let elapsedUs = 0,
     frames = 0,
     index = 0;
-  const cuts = plan.beats.flatMap((beat, beatIndex) =>
+  const cuts = planClips(plan).flatMap((beat, beatIndex) =>
     beat.clips.map((clip) => {
       const path = clips[index++]!.path;
       const offset = frames;
@@ -56,6 +56,7 @@ export function timelineDocument(
         duration: frames - offset,
         startUs: clip.inUs,
         shot: clip.shot,
+        assetVersion: clip.assetVersion,
         beat: beat.label,
         beatIndex,
       };
@@ -67,7 +68,12 @@ export function timelineDocument(
       OTIO_SCHEMA: "Clip.1",
       name: basename(cut.path),
       metadata: {
-        kuleshov: { beat: cut.beat, beatIndex: cut.beatIndex, shot: cut.shot },
+        kuleshov: {
+          beat: cut.beat,
+          beatIndex: cut.beatIndex,
+          shot: cut.shot,
+          assetVersion: cut.assetVersion,
+        },
       },
       source_range: {
         OTIO_SCHEMA: "TimeRange.1",
@@ -111,11 +117,11 @@ export function timelineDocument(
   }
   const assets = files.map(
     (file) =>
-      `<asset id="${resources.get(file)}" name="${attribute(basename(file))}" src="${attribute(pathToFileURL(file).href)}"/>`,
+      `<asset id="${resources.get(file)}" name="${xmlAttribute(basename(file))}" src="${xmlAttribute(pathToFileURL(file).href)}"/>`,
   );
   const spine = cuts.map(
     (cut) =>
-      `<asset-clip ref="${resources.get(cut.path)}" name="${attribute(cut.beat)}" offset="${cut.offset}/24s" start="${cut.startUs}/1000000s" duration="${cut.duration}/24s"/>`,
+      `<asset-clip ref="${resources.get(cut.path)}" name="${xmlAttribute(cut.beat)}" offset="${cut.offset}/24s" start="${cut.startUs}/1000000s" duration="${cut.duration}/24s"/>`,
   );
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -123,7 +129,7 @@ export function timelineDocument(
     '<fcpxml version="1.6"><resources>',
     '<format id="f1" frameDuration="1/24s" width="1920" height="1080"/>',
     ...assets,
-    `</resources><project name="${attribute(plan.title)}"><sequence format="f1" duration="${frames}/24s"><spine>`,
+    `</resources><project name="${xmlAttribute(plan.title)}"><sequence format="f1" duration="${frames}/24s"><spine>`,
     ...spine,
     "</spine></sequence></project></fcpxml>",
     "",

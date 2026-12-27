@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { colorOverrideSchema } from "./color.js";
 
 // These controls describe editorial intent independently of the rendering backend.
 export const finishingSchema = z.strictObject({
+  inputColor: colorOverrideSchema.optional(),
   grade: z
     .strictObject({
       brightness: z.number().min(-1).max(1).optional(),
