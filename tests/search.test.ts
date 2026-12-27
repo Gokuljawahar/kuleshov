@@ -156,3 +156,106 @@ it("matches overlapping shots once, filters tags and scores, and lists by score 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("spreads indexed motion deterministically across long and unequal takes without changing existing search", async () => {
+  const root = await mkdtemp(join(tmpdir(), "spread-search-"));
+  try {
+    const dir = join(root, ".kuleshov");
+    await mkdir(dir);
+    await writeFile(
+      join(dir, "project.json"),
+      JSON.stringify({
+        name: "spread fixture",
+        createdAt: new Date().toISOString(),
+        videos: [],
+        privacy: "local",
+      }),
+    );
+    const context = await loadProjectContext(root);
+    const tool = createToolRegistry().get("search");
+    const db = openIndex(join(dir, "index.sqlite"));
+    try {
+      db.exec(`
+        INSERT INTO assets(path) VALUES('a-long.mp4'),('b-short.mp4'),('c-tiny.mp4'),('d-old-index.mp4');
+        INSERT INTO asset_versions(asset,fingerprint,size,mtime)
+          VALUES (1,'a',1,0),(2,'b',1,0),(3,'c',1,0),(4,'d',1,0);
+        INSERT INTO shots(asset_version,start_us,end_us,confidence,threshold,detector_version,score)
+          VALUES (1,0,120000000,1,1,'x',40),(2,0,20000000,1,1,'x',70),
+            (3,0,200000,1,1,'x',50),(4,0,8000000,1,1,'x',20);
+        INSERT INTO motion_windows VALUES
+          (1,0,1000000,9),(1,8000000,9000000,9),(1,48000000,49000000,5),
+          (1,104000000,105000000,4),(2,0,1000000,20),(2,8000000,9000000,0),
+          (3,0,100000,0);
+        INSERT INTO transcripts(asset_version,start_us,end_us,text,language,model)
+          VALUES (1,0,2000000,'needle in long take','en','x');
+      `);
+      const rankedBefore = await tool.run({}, context);
+      const textBefore = await tool.run({ query: "needle" }, context);
+      const motionBefore = await tool.run(
+        { moments: true, limit: 10 },
+        context,
+      );
+      const storedBefore = db.prepare("SELECT * FROM shots ORDER BY id").all();
+      const CLI = tool.parseCliInput([], {
+        moments: true,
+        spread: true,
+        limit: "10",
+      });
+      const spread = await tool.run(CLI, context);
+      expect(spread).toMatchObject({
+        ok: true,
+        moments: [
+          { file: "a-long.mp4", startUs: 48_000_000, endUs: 56_000_000 },
+          { file: "b-short.mp4", startUs: 8_000_000, measuredValue: 0 },
+          { file: "c-tiny.mp4", startUs: 0, endUs: 200_000 },
+          { file: "a-long.mp4", startUs: 0 },
+          { file: "b-short.mp4", startUs: 0 },
+          { file: "a-long.mp4", startUs: 8_000_000 },
+          { file: "a-long.mp4", startUs: 104_000_000 },
+        ],
+      });
+      await expect(
+        tool.run({ moments: true, spread: true, limit: 10 }, context),
+      ).resolves.toEqual(spread);
+      await expect(
+        tool.run(
+          { moments: true, spread: true, file: "d-old-index.mp4" },
+          context,
+        ),
+      ).resolves.toMatchObject({
+        ok: false,
+        error: expect.stringContaining("kuleshov index --resume"),
+      });
+      await expect(
+        tool.run(
+          {
+            moments: true,
+            spread: true,
+            file: "a-long.mp4",
+            startUs: 1_000_000,
+            endUs: 1_100_000,
+          },
+          context,
+        ),
+      ).resolves.toMatchObject({
+        ok: true,
+        moments: [{ startUs: 1_000_000, endUs: 1_100_000 }],
+      });
+      await expect(
+        tool.run({ moments: true, spread: true, query: "needle" }, context),
+      ).rejects.toThrow();
+      expect(await tool.run({}, context)).toEqual(rankedBefore);
+      expect(await tool.run({ query: "needle" }, context)).toEqual(textBefore);
+      expect(await tool.run({ moments: true, limit: 10 }, context)).toEqual(
+        motionBefore,
+      );
+      expect(db.prepare("SELECT * FROM shots ORDER BY id").all()).toEqual(
+        storedBefore,
+      );
+    } finally {
+      db.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -111,6 +111,8 @@ kuleshov plan --file nonlinear.json --draft
 
 Moment results include a source range, cue time, shot ID and the evidence used to rank the result. Motion and audio hits use windows of up to eight seconds. Run `kuleshov index --resume` to populate motion windows in an existing project.
 
+Use `kuleshov search --moments --spread --limit 10 --json` for long takes or footage where key moments may be quiet or have no speech. Spread mode samples across sources and times using the existing motion index. It can still miss still or quiet moments. Run `kuleshov index --resume` if an older index has no motion windows. With MCP, pass `moments: true` and `spread: true`.
+
 Draft revisions preserve the active cut. In the terminal studio, choose **Review alternate cuts** to compare source and timeline ranges, render and play either preview, and approve a whole revision as the active cut. The local MCP search tool accepts `moments: true` and the plan tool accepts `draftOnly: true`.
 
 ### Protect story beats and edit a passage

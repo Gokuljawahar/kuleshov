@@ -12,11 +12,23 @@ const schema = z
     tag: z.enum(["keep", "favorite", "laugh"]).optional(),
     limit: z.number().int().min(1).max(100).optional(),
     moments: z.boolean().optional(),
+    spread: z
+      .boolean()
+      .optional()
+      .describe(
+        "Spread motion previews across long takes or footage with quiet or speech-free moments. Still moments can be missed.",
+      ),
     signal: z.enum(["motion", "audio", "speech"]).optional(),
     file: z.string().min(1).optional(),
     startUs: z.int().nonnegative().optional(),
     endUs: z.int().positive().optional(),
   })
+  .refine(
+    ({ spread, moments, query, signal }) =>
+      !spread ||
+      (moments && !query && (signal === undefined || signal === "motion")),
+    "Use spread with motion moment search and without transcript text.",
+  )
   .refine(
     (input) => !input.signal || (input.moments && !input.query),
     "Use a signal filter with moment search and without transcript text.",
@@ -59,7 +71,7 @@ class SearchTool implements Tool<Input, Result> {
   readonly sharesExcerpts = true;
   readonly name = "search";
   readonly description =
-    "Find timed transcript, motion, or audio moments, or list indexed shots";
+    "Find timed transcript, motion, or audio moments, or list indexed shots. Use spread with motion moments for long takes or quiet or speech-free footage. Motion can still miss still moments.";
   readonly inputSchema = schema;
   async run(input: Input, context: ProjectContext): Promise<Result> {
     if (input.moments)
@@ -105,12 +117,13 @@ export function registerSearchTool(registry: ToolRegistry): void {
     text: resultLines,
     cli: {
       usage:
-        '["<text>"] [--min-score N] [--tag keep|favorite|laugh] [--limit N] [--moments [--signal motion|audio|speech] [--file PATH] [--start-us N] [--end-us N]]',
+        '["<text>"] [--min-score N] [--tag keep|favorite|laugh] [--limit N] [--moments [--signal motion|audio|speech] [--spread] [--file PATH] [--start-us N] [--end-us N]]',
       options: {
         "min-score": { type: "string" },
         tag: { type: "string" },
         limit: { type: "string" },
         moments: { type: "boolean" },
+        spread: { type: "boolean" },
         signal: { type: "string" },
         file: { type: "string" },
         "start-us": { type: "string" },
@@ -123,6 +136,7 @@ export function registerSearchTool(registry: ToolRegistry): void {
           query: positionals[0],
           tag: values.tag,
           moments: values.moments,
+          spread: values.spread,
           signal: values.signal,
           file: values.file,
           startUs:

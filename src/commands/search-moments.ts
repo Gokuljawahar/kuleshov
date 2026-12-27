@@ -1,9 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 import { momentWindowUs } from "../analysis/motion.js";
 import { shotTags } from "./retrieval.js";
+import { spreadMotion } from "./spread-motion.js";
 
 interface MomentSearch {
   query?: string;
+  spread?: boolean;
   minScore?: number;
   tag?: string;
   limit?: number;
@@ -54,6 +56,17 @@ const audio = `
   ) WHERE choice=1
 `;
 
+const eligibleShots = `
+      SELECT s.*,a.path AS file FROM shots s
+      JOIN asset_versions v ON v.id=s.asset_version JOIN assets a ON a.id=v.asset
+      WHERE v.id=(SELECT max(id) FROM asset_versions WHERE asset=a.id)
+        AND ($file IS NULL OR a.path=$file)
+        AND ($startUs IS NULL OR s.end_us>$startUs)
+        AND ($endUs IS NULL OR s.start_us<$endUs)
+        AND ($minScore IS NULL OR s.score >= $minScore)
+        AND ($tag IS NULL OR EXISTS(SELECT 1 FROM director_tags d WHERE d.shot=s.id AND d.tag=$tag))
+`;
+
 export interface Moment {
   shot: number;
   assetVersion: number;
@@ -68,20 +81,24 @@ export interface Moment {
 }
 
 export function searchMoments(db: DatabaseSync, input: MomentSearch): Moment[] {
+  if (input.spread)
+    return spreadMotion(
+      db,
+      eligibleShots,
+      {
+        $file: input.file ?? null,
+        $startUs: input.startUs ?? null,
+        $endUs: input.endUs ?? null,
+        $minScore: input.minScore ?? null,
+        $tag: input.tag ?? null,
+      },
+      input.limit ?? 20,
+    );
   const signal = input.query ? "transcript" : (input.signal ?? "motion");
   const rows = db
     .prepare(
       `
-    WITH eligible AS MATERIALIZED (
-      SELECT s.*,a.path AS file FROM shots s
-      JOIN asset_versions v ON v.id=s.asset_version JOIN assets a ON a.id=v.asset
-      WHERE v.id=(SELECT max(id) FROM asset_versions WHERE asset=a.id)
-        AND ($file IS NULL OR a.path=$file)
-        AND ($startUs IS NULL OR s.end_us>$startUs)
-        AND ($endUs IS NULL OR s.start_us<$endUs)
-        AND ($minScore IS NULL OR s.score >= $minScore)
-        AND ($tag IS NULL OR EXISTS(SELECT 1 FROM director_tags d WHERE d.shot=s.id AND d.tag=$tag))
-    )
+    WITH eligible AS MATERIALIZED (${eligibleShots})
     ${
       input.query
         ? `, hits AS MATERIALIZED (
