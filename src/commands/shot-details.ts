@@ -4,6 +4,11 @@ import type { ProjectContext } from "../project/context.js";
 import { ToolRegistryError, type ToolRegistry } from "../tools/registry.js";
 import type { Tool, ToolFailure } from "../tools/tool.js";
 import { ensureKeyframe, existingKeyframes } from "../analysis/keyframes.js";
+import {
+  maxSamples,
+  sampleKeyframes,
+  type SampleRequest,
+} from "../analysis/keyframe-samples.js";
 import { resultLines, shotTags, withShotIndex } from "./retrieval.js";
 
 const schema = z.strictObject({ shot: z.number().int().positive() });
@@ -109,18 +114,51 @@ class DescribeTool implements Tool<Input, DescribeResult> {
     return withShotIndex(context, (db) => describeShot(db, context, input));
   }
 }
+const framesSchema = schema
+  .partial()
+  .extend({
+    file: z.string().trim().min(1).optional(),
+    count: z.int().min(1).max(maxSamples).optional(),
+    startUs: z.int().nonnegative().optional(),
+    endUs: z.int().positive().optional(),
+  })
+  .refine(
+    ({ shot, file }) => (shot === undefined) !== (file === undefined),
+    "Supply either a shot ID or an indexed project-relative file.",
+  )
+  .refine(
+    ({ file, startUs, endUs }) =>
+      startUs === undefined && endUs === undefined
+        ? file === undefined
+        : startUs !== undefined && endUs !== undefined && startUs < endUs,
+    "Supply both range bounds with start before end. File requests require a range.",
+  );
 type FramesResult =
-  { ok: true; shot: number; keyframes: string[] } | ToolFailure;
-class KeyframesTool implements Tool<Input, FramesResult> {
+  | { ok: true; shot: number; keyframes: string[] }
+  | ({ ok: true } & Awaited<ReturnType<typeof sampleKeyframes>>)
+  | ToolFailure;
+class KeyframesTool implements Tool<SampleRequest, FramesResult> {
   readonly sharesExcerpts = true;
   readonly name = "keyframes";
-  readonly description = "Get the cached representative still for a shot";
-  readonly inputSchema = schema;
-  async run({ shot }: Input, context: ProjectContext): Promise<FramesResult> {
+  readonly description =
+    "Get the cached midpoint still, or sample up to 12 timestamped stills across a shot or source range. Narrow the bounds to zoom in.";
+  readonly inputSchema = framesSchema;
+  async run(
+    input: SampleRequest,
+    context: ProjectContext,
+  ): Promise<FramesResult> {
+    if (
+      input.file !== undefined ||
+      input.count !== undefined ||
+      input.startUs !== undefined
+    )
+      return withShotIndex(context, (db) =>
+        sampleKeyframes(db, context, input),
+      );
+    const shot = input.shot!;
     return withShotIndex(
       context,
       async (db) => {
-        db.exec("BEGIN IMMEDIATE");
         const row = lookupShot(db, shot);
         const paths = await ensureKeyframe(
           db,
@@ -129,8 +167,8 @@ class KeyframesTool implements Tool<Input, FramesResult> {
           shot,
           Number(row.start_us),
           Number(row.end_us),
+          context.execution?.signal,
         );
-        db.exec("COMMIT");
         return { shot, keyframes: paths };
       },
       true,
@@ -160,5 +198,32 @@ export function registerShotDetailsTools(registry: ToolRegistry): void {
       },
     },
   });
-  registry.register(new KeyframesTool(), { cli, text: resultLines });
+  registry.register(new KeyframesTool(), {
+    text: resultLines,
+    cli: {
+      usage: "(--shot ID | --file PATH) [--count N] [--start-us N --end-us N]",
+      options: {
+        ...cli.options,
+        file: { type: "string" },
+        count: { type: "string" },
+        "start-us": { type: "string" },
+        "end-us": { type: "string" },
+      },
+      input(positionals, values) {
+        if (positionals.length)
+          throw new ToolRegistryError("Use --shot or --file.");
+        return {
+          ...(values.shot !== undefined && { shot: Number(values.shot) }),
+          ...(values.file !== undefined && { file: values.file }),
+          ...(values.count !== undefined && { count: Number(values.count) }),
+          ...(values["start-us"] !== undefined && {
+            startUs: Number(values["start-us"]),
+          }),
+          ...(values["end-us"] !== undefined && {
+            endUs: Number(values["end-us"]),
+          }),
+        };
+      },
+    },
+  });
 }

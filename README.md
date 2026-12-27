@@ -109,6 +109,10 @@ kuleshov plan --file chronological.json --draft
 kuleshov plan --file nonlinear.json --draft
 ```
 
+To look inside a long take, run `kuleshov keyframes --shot 12 --count 8 --json`. To zoom in, add `--start-us` and `--end-us` within the shot, or use `--file` with both bounds to sample across cuts. Times are source-relative microseconds. Opt-in sampling returns requested and actual frame times, up to 12 stills, and reports any shortfall. A shot-only call still returns its cached midpoint path. MCP uses the same tool with `count`, `file`, `startUs` and `endUs` and retains the project excerpt-consent check.
+
+Samples are cached separately from midpoint stills. To reclaim space, close Kuleshov CLI and MCP sessions and delete only `.kuleshov/cache/keyframe-samples/` in the project. Originals and the midpoint cache remain intact.
+
 Moment results include a source range, cue time, shot ID and the evidence used to rank the result. Motion and audio hits use windows of up to eight seconds. Run `kuleshov index --resume` to populate motion windows in an existing project.
 
 Draft revisions preserve the active cut. In the terminal studio, choose **Review alternate cuts** to compare source and timeline ranges, render and play either preview, and approve a whole revision as the active cut. The local MCP search tool accepts `moments: true` and the plan tool accepts `draftOnly: true`.

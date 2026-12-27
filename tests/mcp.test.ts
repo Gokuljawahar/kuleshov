@@ -163,6 +163,25 @@ it("requires local consent for the named MCP recipient before sharing indexed ex
     ok: true,
     shots: [],
   });
+  const sample = () =>
+    client.callTool({
+      name: "keyframes",
+      arguments: { file: "fixture.mp4", startUs: 0, endUs: 1, count: 1 },
+    });
+  expect((await sample()).structuredContent).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("Unknown indexed source"),
+  });
+  await runCommand(init, directory, true, vi.fn(), { privacy: "local" });
+  expect((await sample()).structuredContent).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("locally"),
+  });
+  await runCommand(init, directory, true, vi.fn(), {
+    privacy: "agent",
+    recipient: "different",
+  });
+  expect((await sample()).isError).toBe(true);
 });
 
 it("validates trim inputs and returns an estimate before a forced overwrite", async () => {
