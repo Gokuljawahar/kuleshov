@@ -102,3 +102,15 @@ A separate 20:05 gameplay sample tested indexing interruption. Audio stopped aft
 A real ten-minute preview was cancelled after its first of three segments. The retry reused that segment and rendered 600 seconds. Final assembly restarts on retry. The source-range review also fixed a stale-original path through existing proxies and added a regression that refuses publication when the original changes. Dialogue suggestions remain explicit draft edits.
 
 Windows lint, typecheck, build and all 201 tests passed. Local verification is in build/field-tests/speed-ab/range-benchmark/story-review-verification.json, build/field-tests/speed-ab/recovery-benchmark/results.json and build/field-tests/speed-ab/recovery-benchmark/render-recovery.json.
+
+## December 27 merged release candidate
+
+Built from the source merged in [PR #1](https://github.com/Gokuljawahar/kuleshov/pull/1) at merge commit
+`e0f422d`. The local package is `build/handoff/e0f422d/kuleshov-0.1.0.tgz`. From the repository root, install it
+with `npm install -g ./build/handoff/e0f422d/kuleshov-0.1.0.tgz`, run `kuleshov doctor`, then run `kuleshov`
+in an interactive terminal to open the studio.
+
+The build and npm pack succeeded. An isolated offline installation ran the installed `kuleshov doctor --json`
+successfully on Windows with FFmpeg 9.1, ffprobe, and SQLite FTS5. Windows and Ubuntu PR checks passed before merge. The macOS checks passed afterward, and
+[main CI](https://github.com/Gokuljawahar/kuleshov/actions/runs/52055297664) passed on all three platforms. The previous
+sections document the full footage rehearsals.

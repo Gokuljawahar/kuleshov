@@ -2,9 +2,24 @@
 
 [December 24 rehearsal, release candidate and verification](rehearsal.md)
 
-Create one Markdown file per lifecycle stage when the eight official workshop names are available. Use the exact names as headings. Record the task, Codex capability used, outcome, verification, and links to supporting commits or artifacts.
+## Lifecycle evidence index
 
-[Design stage proposal and verification](design.md) · [Architecture](../ARCHITECTURE.md)
+The labels below are provisional and follow the [project plan](../PROJECT_PLAN.md#hackathon-evidence-map). The official workshop names are pending. Use those exact names in the stage files once the workshop materials are available.
+
+| Provisional stage | Existing evidence | Open item |
+| --- | --- | --- |
+| [Discovery](stage-discovery.md) | [Editing problem and one-hour story goal](../PROJECT_PLAN.md) | Attach the original director brief and reference picks if cleared for sharing. |
+| [Requirements and planning](stage-requirements.md) | [Milestones and acceptance checks](../PROJECT_PLAN.md#daily-schedule) | Record the approvals actually received. |
+| [Architecture and design](stage-architecture.md) | [Design decisions](design.md) and [production architecture](../ARCHITECTURE_PRODUCTION.md) | Map the design note to the official stage name. |
+| [Implementation](stage-implementation.md) | [Commit history](https://github.com/Gokuljawahar/kuleshov/commits/main/) and [merged production pilot PR](https://github.com/Gokuljawahar/kuleshov/pull/1) | Link the commits to the corresponding verified task entries. |
+| [Testing and verification](stage-testing.md) | [Rehearsal](rehearsal.md) and [PR checks](https://github.com/Gokuljawahar/kuleshov/pull/1/checks) | Merged CI passed on Windows, Ubuntu, and macOS. |
+| [Review and iteration](stage-review.md) | [Alternate cuts, dialogue review, and benchmark findings](rehearsal.md) | Capture the current terminal walkthrough and final reviewer decision. |
+| [Packaging and delivery](stage-packaging.md) | [Installed local release candidate](rehearsal.md#december-27-merged-release-candidate) | Record distribution approval and any submission artifact links. |
+| [Evaluation and documentation](stage-evaluation.md) | [Field-test results and limitations](rehearsal.md) | Record owner acceptance and the submission receipt after submission. |
+
+The [model and reasoning-effort log](model-effort-log.md) includes December 26 and 27 entries recovered from Codex turn metadata. The oldest scaffold entry still has unknown metadata.
+
+The [organizer's challenge page](https://www.geeksforgeeks.org/build-with-codex) confirms the event. The [project submission form](https://forms.gle/fsh5LvBNnS5hYz4f9) was linked in the organizer's participant email and requires sign-in. The public page and pre-workshop checklist do not specify the eight official stage names. Submission confirmation is pending.
 
 ## Open-source tools used
 
