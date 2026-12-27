@@ -42,7 +42,7 @@ Use one Codex prompt per milestone after sign-off. Each milestone ends with a di
 
 ## Hackathon evidence map
 
-The [rubric](evidence-pack/README.md) allocates 30 marks to lifecycle coverage and 25 to Codex capability use. These eight working labels are provisional until the official workshop names are supplied.
+The [rubric](evidence-pack/README.md) allocates 30 marks to lifecycle coverage and 25 to Codex capability use. The eight working labels below are retained to explain the historical milestones. The [submission index](evidence-pack/README.md#lifecycle-evidence-index) uses the official stage names.
 
 1. Discovery
 2. Requirements and planning
