@@ -22,7 +22,7 @@ function usable(path: string, mode: number): boolean {
   }
 }
 
-export const modelName = "ggml-base.en.bin";
+export const modelName = "ggml-base.bin";
 export function detectWhisper(root: string): WhisperAvailability {
   const binaryName =
     process.platform === "win32" ? "whisper-cli.exe" : "whisper-cli";
@@ -34,8 +34,8 @@ export function detectWhisper(root: string): WhisperAvailability {
         .map((dir) => join(dir, binaryName));
   const models = process.env.KULESHOV_WHISPER_MODEL
     ? [resolve(root, process.env.KULESHOV_WHISPER_MODEL)]
-    : [root, homedir()].map((dir) =>
-        join(dir, ".kuleshov", "models", modelName),
+    : [modelName, "ggml-base.en.bin"].flatMap((name) =>
+        [root, homedir()].map((dir) => join(dir, ".kuleshov", "models", name)),
       );
   return {
     binary: binaries.find((path) => usable(path, constants.X_OK)) ?? null,

@@ -7,9 +7,13 @@ import { z } from "zod";
 import type { MediaEngine } from "../media/media-engine.js";
 import type { ProjectContext } from "../project/context.js";
 import { sample } from "../project/assets.js";
-import { renderInputs } from "../project/render-inputs.js";
+import {
+  checkStraightCutSupport,
+  renderInputs,
+} from "../project/render-inputs.js";
 import { stageEdit } from "../project/edit-files.js";
 import { planState, readPlanVersion } from "../project/plan-versions.js";
+import { renderDurationUs } from "../project/edit-plan.js";
 import type { Tool, ToolFailure, ConfirmationRequired } from "../tools/tool.js";
 import { ToolRegistryError, type ToolRegistry } from "../tools/registry.js";
 import { resultLines } from "./retrieval.js";
@@ -63,6 +67,7 @@ class RenderTool implements Tool<Input, Result> {
           "No current plan. Save a plan before rendering.",
         );
       const plan = await readPlanVersion(context, version);
+      checkStraightCutSupport(plan);
       if (input.final)
         return await finalExport(context, this.engine, plan, {
           version,
@@ -73,6 +78,7 @@ class RenderTool implements Tool<Input, Result> {
       const path = `.kuleshov/previews/plan-${version}.mp4`,
         target = join(context.root, path);
       const planHash = createHash("sha256")
+        .update("rec709-sdr-v1\n")
         .update(JSON.stringify(plan))
         .digest("hex");
       const receipt = state.previews.get(version);
@@ -91,10 +97,7 @@ class RenderTool implements Tool<Input, Result> {
           reused: true,
         };
       }
-      const durationSeconds =
-        plan.beats
-          .flatMap((b) => b.clips)
-          .reduce((sum, c) => sum + c.outUs - c.inUs, 0) / 1e6;
+      const durationSeconds = renderDurationUs(plan) / 1e6;
       const last = [...state.previews.values()].at(-1)?.preview;
       const wallTimeSeconds = last
         ? Math.ceil(
@@ -123,7 +126,11 @@ class RenderTool implements Tool<Input, Result> {
             fees: "None (local FFmpeg)",
           },
         };
-      const { sources, clips } = await renderInputs(context, plan, "preview");
+      const { sources, clips, audio, cutaways } = await renderInputs(
+        context,
+        plan,
+        "preview",
+      );
       const rendered = await stageEdit(
         context,
         sources,
@@ -132,8 +139,17 @@ class RenderTool implements Tool<Input, Result> {
         { tool: "render", input: { version, planHash, durationSeconds } },
         async (output) => {
           const measured = await this.engine.preview(
-            { clips, output },
-            context.execution,
+            { clips, audio, cutaways, output },
+            durationSeconds >= 600
+              ? {
+                  ...context.execution,
+                  renderCheckpointDirectory: join(
+                    context.metadataDirectory,
+                    "cache",
+                    "render-segments",
+                  ),
+                }
+              : context.execution,
           );
           return {
             mode: "reencode" as const,

@@ -8,6 +8,13 @@ import { resultLines, shotTags, withShotIndex } from "./retrieval.js";
 
 const schema = z.strictObject({ shot: z.number().int().positive() });
 type Input = z.infer<typeof schema>;
+const evidenceSchema = schema.extend({
+  atUs: z.int().nonnegative().optional(),
+  seconds: z.number().min(1).max(60).optional(),
+});
+type EvidenceInput = z.infer<typeof evidenceSchema>;
+const transcriptLimit = 20;
+const audioLimit = 24;
 const cli = {
   usage: "--shot <id>",
   options: { shot: { type: "string" as const } },
@@ -27,23 +34,29 @@ function lookupShot(db: DatabaseSync, id: number) {
   if (!row) throw new ToolRegistryError("Unknown shot ID: " + id);
   return row;
 }
-function describeShot(db: DatabaseSync, context: ProjectContext, id: number) {
+function describeShot(
+  db: DatabaseSync,
+  context: ProjectContext,
+  { shot: id, atUs, seconds = 20 }: EvidenceInput,
+) {
   const shot = lookupShot(db, id);
-  const range = [
-    Number(shot.asset_version),
-    Number(shot.end_us),
-    Number(shot.start_us),
-  ];
+  const startUs = Number(shot.start_us);
+  const endUs = Number(shot.end_us);
+  const start = atUs ?? startUs;
+  if (start < startUs || start >= endUs)
+    throw new ToolRegistryError("Choose a source time inside the shot.");
+  const end = Math.min(endUs, start + Math.round(seconds * 1e6));
+  const range = [Number(shot.asset_version), end, start];
   const transcript = db
     .prepare(
-      "SELECT start_us AS startUs,end_us AS endUs,text FROM transcripts WHERE asset_version=? AND start_us<? AND end_us>? ORDER BY start_us,id",
+      "SELECT start_us AS startUs,end_us AS endUs,substr(text,1,320) AS text,language FROM transcripts WHERE asset_version=? AND start_us<? AND end_us>? ORDER BY start_us,id LIMIT ?",
     )
-    .all(...range);
+    .all(...range, transcriptLimit + 1);
   const audioEvents = db
     .prepare(
-      "SELECT start_us AS startUs,end_us AS endUs,kind,level_db AS levelDb FROM audio_events WHERE asset_version=? AND start_us<? AND end_us>? ORDER BY start_us,id",
+      "SELECT start_us AS startUs,end_us AS endUs,kind,level_db AS levelDb FROM audio_events WHERE asset_version=? AND start_us<? AND end_us>? ORDER BY start_us,id LIMIT ?",
     )
-    .all(...range);
+    .all(...range, audioLimit + 1);
   const factors = Object.fromEntries(
     Object.entries({
       speech: "speech",
@@ -69,8 +82,15 @@ function describeShot(db: DatabaseSync, context: ProjectContext, id: number) {
         ? null
         : z.array(z.string()).parse(JSON.parse(String(shot.unavailable_json))),
     tags: shotTags(db, id),
-    transcript,
-    audioEvents,
+    evidenceWindow: {
+      startUs: start,
+      endUs: end,
+      nextStartUs: end < endUs ? end : null,
+      transcriptCapped: transcript.length > transcriptLimit,
+      audioCapped: audioEvents.length > audioLimit,
+    },
+    transcript: transcript.slice(0, transcriptLimit),
+    audioEvents: audioEvents.slice(0, audioLimit),
     keyframes: existingKeyframes(db, context.root, id),
   };
 }
@@ -80,10 +100,13 @@ class DescribeTool implements Tool<Input, DescribeResult> {
   readonly sharesExcerpts = true;
   readonly name = "describe";
   readonly description =
-    "Read the stored evidence and score breakdown for one shot";
-  readonly inputSchema = schema;
-  async run({ shot }: Input, context: ProjectContext): Promise<DescribeResult> {
-    return withShotIndex(context, (db) => describeShot(db, context, shot));
+    "Read one bounded window of shot evidence and the shot score breakdown";
+  readonly inputSchema = evidenceSchema;
+  async run(
+    input: EvidenceInput,
+    context: ProjectContext,
+  ): Promise<DescribeResult> {
+    return withShotIndex(context, (db) => describeShot(db, context, input));
   }
 }
 type FramesResult =
@@ -94,23 +117,48 @@ class KeyframesTool implements Tool<Input, FramesResult> {
   readonly description = "Get the cached representative still for a shot";
   readonly inputSchema = schema;
   async run({ shot }: Input, context: ProjectContext): Promise<FramesResult> {
-    return withShotIndex(context, async (db) => {
-      db.exec("BEGIN IMMEDIATE");
-      const row = lookupShot(db, shot);
-      const paths = await ensureKeyframe(
-        db,
-        context.metadataDirectory,
-        Number(row.asset_version),
-        shot,
-        Number(row.start_us),
-        Number(row.end_us),
-      );
-      db.exec("COMMIT");
-      return { shot, keyframes: paths };
-    });
+    return withShotIndex(
+      context,
+      async (db) => {
+        db.exec("BEGIN IMMEDIATE");
+        const row = lookupShot(db, shot);
+        const paths = await ensureKeyframe(
+          db,
+          context.metadataDirectory,
+          Number(row.asset_version),
+          shot,
+          Number(row.start_us),
+          Number(row.end_us),
+        );
+        db.exec("COMMIT");
+        return { shot, keyframes: paths };
+      },
+      true,
+    );
   }
 }
 export function registerShotDetailsTools(registry: ToolRegistry): void {
-  registry.register(new DescribeTool(), { cli, text: resultLines });
+  registry.register(new DescribeTool(), {
+    text: resultLines,
+    cli: {
+      usage: "--shot <id> [--at-us N] [--seconds N]",
+      options: {
+        ...cli.options,
+        "at-us": { type: "string" },
+        seconds: { type: "string" },
+      },
+      input(positionals, values) {
+        return {
+          ...cli.input(positionals, values),
+          ...(values["at-us"] !== undefined && {
+            atUs: Number(values["at-us"]),
+          }),
+          ...(values.seconds !== undefined && {
+            seconds: Number(values.seconds),
+          }),
+        };
+      },
+    },
+  });
   registry.register(new KeyframesTool(), { cli, text: resultLines });
 }

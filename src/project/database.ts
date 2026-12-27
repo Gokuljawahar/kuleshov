@@ -47,6 +47,34 @@ const migrations = [
       INSERT INTO transcript_fts(transcript_fts,rowid,text) VALUES('delete',old.id,old.text);
       INSERT INTO transcript_fts(rowid,text) VALUES(new.id,new.text); END;`,
   `CREATE TABLE export_artifacts(path TEXT PRIMARY KEY,plan_version INTEGER NOT NULL,look TEXT NOT NULL,subtitles TEXT NOT NULL,checksum TEXT NOT NULL);`,
+  "ALTER TABLE streams ADD COLUMN color_json TEXT",
+  `CREATE TABLE motion_windows(
+    shot INTEGER NOT NULL REFERENCES shots(id) ON DELETE CASCADE,
+    start_us INTEGER NOT NULL, peak_us INTEGER NOT NULL, peak REAL NOT NULL,
+    PRIMARY KEY(shot,start_us)
+  );
+  UPDATE jobs SET status='queued',started_at=NULL,finished_at=NULL
+    WHERE stage='motion' AND status='done'
+      AND asset_version IN (SELECT max(id) FROM asset_versions GROUP BY asset);`,
+  `CREATE TABLE story_passages(
+    id INTEGER PRIMARY KEY, asset_version INTEGER NOT NULL REFERENCES asset_versions(id),
+    start_us INTEGER NOT NULL, end_us INTEGER NOT NULL,
+    beat TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('setup','payoff','context')),
+    CHECK(start_us>=0 AND end_us>start_us),
+    UNIQUE(asset_version,start_us,end_us,beat,role)
+  );
+  CREATE TABLE transcript_checkpoints(
+    asset_version INTEGER PRIMARY KEY REFERENCES asset_versions(id),
+    profile TEXT NOT NULL, through_us INTEGER NOT NULL CHECK(through_us>=0)
+  );
+  CREATE TABLE motion_checkpoints(
+    asset_version INTEGER PRIMARY KEY REFERENCES asset_versions(id),
+    profile TEXT NOT NULL, through_us INTEGER NOT NULL CHECK(through_us>=0)
+  );
+  CREATE TABLE audio_checkpoints(
+    asset_version INTEGER PRIMARY KEY REFERENCES asset_versions(id),
+    through_us INTEGER NOT NULL CHECK(through_us>=0)
+  );`,
 ];
 
 // SQLite requires rebuilding the parent table to widen its status CHECK.
@@ -95,6 +123,28 @@ export function openIndex(path: string): DatabaseSync {
     db.close();
     throw error;
   }
+}
+
+export function openReadIndex(path: string): DatabaseSync {
+  const db = connect(path, true);
+  let version: number;
+  try {
+    db.exec("PRAGMA busy_timeout=3000");
+    version = Number(
+      db
+        .prepare("SELECT coalesce(max(version),0) AS v FROM schema_version")
+        .get()?.v,
+    );
+    if (version > migrations.length)
+      throw new Error("Index requires a newer Kuleshov version.");
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  if (version === migrations.length) return db;
+  db.close();
+  openIndex(path).close();
+  return openReadIndex(path);
 }
 
 export function hasFts5(): boolean {

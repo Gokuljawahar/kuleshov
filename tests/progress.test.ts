@@ -16,6 +16,31 @@ describe("CLI progress reporter", () => {
     ]);
   });
 
+  it("shows stages and clears leftover characters when the line gets shorter", () => {
+    const write = vi.fn();
+    const reporter = createProgressReporter(false, write, "Index");
+    reporter.onProgress({
+      timeSeconds: 0,
+      percent: 25,
+      stage: "Generating proxy",
+      stagePercent: 40,
+      detail: "take.mp4 | 2/8 jobs processed",
+    });
+    reporter.onProgress({
+      timeSeconds: 0,
+      percent: 100,
+      stage: "Indexing finished",
+    });
+    expect(write.mock.calls[0]?.[0]).toBe(
+      "\rIndex: [=====---------------]  25.0% | Generating proxy 40% | take.mp4 | 2/8 jobs processed",
+    );
+    const completion = String(write.mock.calls[1]?.[0]);
+    expect(completion.trimEnd()).toBe(
+      "\rIndex: [====================] 100.0% | Indexing finished",
+    );
+    expect(completion.length).toBe(String(write.mock.calls[0]?.[0]).length);
+  });
+
   it("writes nothing in JSON mode", () => {
     const write = vi.fn();
     const reporter = createProgressReporter(true, write);

@@ -11,7 +11,14 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { ProjectContext } from "./context.js";
 import type { ConfirmationRequired } from "../tools/tool.js";
-import { planSchema, type EditPlan } from "./edit-plan.js";
+import {
+  planAssets,
+  planSchema,
+  planShots,
+  validatePlan,
+  type EditPlan,
+} from "./edit-plan.js";
+import { connect } from "./database.js";
 import { commitWithHistory } from "./history.js";
 
 function missing(error: unknown): boolean {
@@ -36,9 +43,7 @@ const previewReceipt = z.object({
 });
 type Receipt = z.infer<typeof previewReceipt>;
 // The latest committed plan/undo history event is the current selection.
-export async function planState(
-  context: ProjectContext,
-): Promise<{
+export async function planState(context: ProjectContext): Promise<{
   current: number | null;
   unrendered: boolean;
   previews: Map<number, Receipt>;
@@ -104,7 +109,7 @@ export function confirmSelection(
 
 export async function selectVersion(
   context: ProjectContext,
-  tool: "plan" | "undo",
+  tool: "plan" | "plan-draft" | "undo",
   previous: number | null,
   version: number,
   publish: () => Promise<() => Promise<void>>,
@@ -128,51 +133,83 @@ export async function selectVersion(
   );
 }
 
+export async function listPlanVersions(
+  context: ProjectContext,
+): Promise<number[]> {
+  try {
+    const entries = await readdir(join(context.metadataDirectory, "plans"), {
+      withFileTypes: true,
+    });
+    return entries
+      .filter((entry) => entry.isFile() && /^[1-9]\d*\.json$/.test(entry.name))
+      .map((entry) => Number(entry.name.slice(0, -5)))
+      .filter(Number.isSafeInteger)
+      .sort((a, b) => b - a);
+  } catch (error) {
+    if (missing(error)) return [];
+    throw error;
+  }
+}
+
+export async function activateVersion(
+  context: ProjectContext,
+  previous: number | null,
+  version: number,
+): Promise<void> {
+  await selectVersion(context, "plan", previous, version, async () => {
+    const plan = await readPlanVersion(context, version);
+    const db = connect(join(context.metadataDirectory, "index.sqlite"), true);
+    try {
+      validatePlan(
+        planSchema.strip().parse(plan),
+        planShots(db),
+        planAssets(db),
+      );
+    } finally {
+      db.close();
+    }
+    return async () => {};
+  });
+}
+
 export async function saveVersion(
   context: ProjectContext,
   plan: EditPlan,
   confirm: boolean,
   parent?: number | null,
+  draftOnly = false,
 ): Promise<{ ok: true; version: number } | ConfirmationRequired> {
   const { current, unrendered } = await planState(context);
   if (parent !== undefined && current !== parent)
     throw new Error("Stale plan parent. Review the current version and retry.");
   const dir = join(context.metadataDirectory, "plans");
-  let names: string[];
-  try {
-    names = await readdir(dir);
-  } catch (error) {
-    if (!missing(error)) throw error;
-    names = [];
-  }
-  const version =
-    names.reduce(
-      (max, name) =>
-        /^\d+\.json$/.test(name)
-          ? Math.max(max, Number(name.slice(0, -5)))
-          : max,
-      0,
-    ) + 1;
+  const version = ((await listPlanVersions(context))[0] ?? 0) + 1;
   const body =
     JSON.stringify({ version, parent: current, ...plan }, null, 2) + "\n";
-  if (current !== null && unrendered && !confirm)
+  if (!draftOnly && current !== null && unrendered && !confirm)
     return confirmSelection(
       current,
       versionPath(version),
       Buffer.byteLength(body),
     );
-  await selectVersion(context, "plan", current, version, async () => {
-    await mkdir(dir, { recursive: true });
-    const staged = join(dir, randomUUID() + ".tmp"),
-      target = join(context.root, versionPath(version));
-    try {
-      await writeFile(staged, body, { flag: "wx" });
-      await link(staged, target);
-    } finally {
-      await rm(staged, { force: true });
-    }
-    return () => rm(target);
-  });
+  await selectVersion(
+    context,
+    draftOnly ? "plan-draft" : "plan",
+    current,
+    version,
+    async () => {
+      await mkdir(dir, { recursive: true });
+      const staged = join(dir, randomUUID() + ".tmp"),
+        target = join(context.root, versionPath(version));
+      try {
+        await writeFile(staged, body, { flag: "wx" });
+        await link(staged, target);
+      } finally {
+        await rm(staged, { force: true });
+      }
+      return () => rm(target);
+    },
+  );
   return { ok: true, version };
 }
 

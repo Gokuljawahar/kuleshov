@@ -6,6 +6,9 @@ import { loadProjectContext } from "../project/context.js";
 import { planState } from "../project/plan-versions.js";
 import { hasFts5 } from "../project/database.js";
 import { runCommand } from "../cli/execute.js";
+import { reviewPreview } from "./review.js";
+import { reviewAlternateCuts } from "./alternate-cuts.js";
+import { browseMoments } from "./moment-browser.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import {
   editorArgs,
@@ -112,12 +115,23 @@ export async function runStudio(registry: ToolRegistry): Promise<number> {
                 value: "index",
                 disabled: !mediaReady,
               },
+              {
+                name: "Quick index for visual and audio moments",
+                value: "moment-index",
+                disabled: !mediaReady,
+              },
+              {
+                name: "Find footage moments",
+                value: "moments",
+                disabled: !mediaReady || !manifest?.videos.length,
+              },
+              { name: "Review alternate cuts", value: "alternates" },
               { name: "Review previews and masters", value: "review" },
               ...(manifest?.privacy === "agent"
                 ? [{ name: "Switch project to local-only", value: "local" }]
                 : []),
               { name: "Check tools again", value: "check" },
-              { name: "Transcription setup", value: "setup" },
+              { name: "Optional tool setup", value: "setup" },
               { name: "Change content folder", value: "folder" },
               { name: "Quit", value: "quit" },
             ],
@@ -162,9 +176,46 @@ export async function runStudio(registry: ToolRegistry): Promise<number> {
               await run("setup");
               continue;
             }
+            if (action === "moments") {
+              await browseMoments(context, registry.get("search"));
+              continue;
+            }
+            if (action === "alternates") {
+              await reviewAlternateCuts(context, (version) =>
+                run("render", { preview: true, version, confirm: true }),
+              );
+              continue;
+            }
             if (action === "review") {
+              const previews = await files(join(root, ".kuleshov", "previews"));
+              const review = await select({
+                message: "Review mode",
+                choices: [
+                  { name: "Play a render", value: "play" },
+                  { name: "Inspect an exact preview frame", value: "frame" },
+                  { name: "View luminance waveform", value: "waveform" },
+                  { name: "View color vectorscope", value: "vectorscope" },
+                  {
+                    name: "Compare two revisions side by side",
+                    value: "compare",
+                  },
+                  { name: "Back", value: "back" },
+                ],
+              });
+              if (review === "back") continue;
+              if (review !== "play") {
+                await reviewPreview(
+                  context,
+                  previews,
+                  review === "compare",
+                  review === "waveform" || review === "vectorscope"
+                    ? review
+                    : undefined,
+                );
+                continue;
+              }
               const outputs = [
-                ...(await files(join(root, ".kuleshov", "previews"))),
+                ...previews,
                 ...(await files(join(root, "exports"))),
               ];
               if (!outputs.length) {
@@ -190,9 +241,10 @@ export async function runStudio(registry: ToolRegistry): Promise<number> {
               }
               continue;
             }
+            const importOnly = action === "index" || action === "moment-index";
             let consent: object = manifest?.privacy ? {} : { privacy: "local" };
             if (
-              action !== "index" &&
+              !importOnly &&
               !(
                 manifest?.privacy === "agent" &&
                 manifest.recipient === recipient
@@ -221,8 +273,11 @@ export async function runStudio(registry: ToolRegistry): Promise<number> {
             }
             console.log("Indexing footage. Completed analysis is reused.");
             if (
-              !(await run("index", { resume: true })) ||
-              action === "index" ||
+              !(await run("index", {
+                resume: true,
+                momentPass: action === "moment-index",
+              })) ||
+              importOnly ||
               !agent
             )
               continue;

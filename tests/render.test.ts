@@ -110,7 +110,7 @@ it("renders nonlinear clips in order, falls back to source, reuses the preview a
       { preview: true, confirm: true },
       ctx,
     );
-    expect(result.value).toMatchObject({
+    expect(result.value, String(result.value.error ?? "")).toMatchObject({
       ok: true,
       version: 2,
       reused: false,

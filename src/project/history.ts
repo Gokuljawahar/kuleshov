@@ -7,7 +7,10 @@ import { throwIfMediaCancelled } from "../media/media-engine.js";
 import type { ProjectContext } from "./context.js";
 
 export type HistoryInput =
-  | { tool: "export"; input: { revision: number; format: "otio" | "fcpxml" } }
+  | {
+      tool: "export";
+      input: { revision: number; format: "otio" | "fcpxml" | "mlt" };
+    }
   | { tool: "trim"; input: { path: string; start: number; end: number } }
   | { tool: "concat"; input: { paths: string[] } }
   | {
@@ -50,9 +53,18 @@ type HistoryRecord = (
   | HistoryInput
   | {
       tool: "render";
-      input: { mode: "final"; version: number; look: string; height: number; subtitles: string };
+      input: {
+        mode: "final";
+        version: number;
+        look: string;
+        height: number;
+        subtitles: string;
+      };
     }
-  | { tool: "plan" | "undo"; input: { previous: number | null; version: number } }
+  | {
+      tool: "plan" | "plan-draft" | "undo";
+      input: { previous: number | null; version: number };
+    }
 ) & { timestamp: string; output: string };
 
 export class HistoryRollbackError extends AggregateError {
@@ -74,7 +86,8 @@ async function acquireLock(
     } catch (error) {
       if (!(error instanceof Error && "code" in error)) throw error;
       // Windows can briefly deny creation while the prior lock is pending deletion.
-      const pendingDeletion = process.platform === "win32" && error.code === "EPERM";
+      const pendingDeletion =
+        process.platform === "win32" && error.code === "EPERM";
       if (error.code !== "EEXIST" && !pendingDeletion) throw error;
       if (Date.now() >= deadline) {
         throw new MediaEditError(

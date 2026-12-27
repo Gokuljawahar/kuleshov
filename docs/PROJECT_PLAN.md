@@ -1,5 +1,7 @@
 # Kuleshov project plan
 
+The production architecture and next implementation gates are defined in [the production architecture spec](ARCHITECTURE_PRODUCTION.md). This supersedes the single-track MVP as the long-term product direction. Milestones below record the original January demo scope.
+
 **Target · 10 January 2027**
 
 **Build window · 22 December 2026 to 9 January 2027**

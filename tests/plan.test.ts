@@ -15,6 +15,12 @@ import {
   type ProjectContext,
 } from "../src/project/context.js";
 import { openIndex } from "../src/project/database.js";
+import {
+  planClips,
+  planSchema,
+  planSequence,
+} from "../src/project/edit-plan.js";
+import { sequenceSchema, validateSequence } from "../src/project/sequence.js";
 
 let root: string, ctx: ProjectContext;
 const tool = createToolRegistry().get("plan");
@@ -145,4 +151,125 @@ it("saves an omitted clip note as an empty string", async () => {
     await readFile(join(ctx.metadataDirectory, "plans", "1.json"), "utf8"),
   );
   expect(stored.beats[0].clips).toEqual([{ ...clip, note: "" }]);
+});
+
+it("migrates a saved beat plan in memory to a rational single-track sequence", () => {
+  const legacy = draft([1, 3]);
+  const sequence = planSequence(legacy);
+  expect(sequence.frameRate).toEqual({ numerator: 24, denominator: 1 });
+  expect(sequence.tracks[0]?.items).toMatchObject([
+    {
+      kind: "clip",
+      shot: 1,
+      timelineStart: { value: 0, numerator: 1, denominator: 1_000_000 },
+    },
+    {
+      kind: "clip",
+      shot: 3,
+      timelineStart: { value: 1_000_000, numerator: 1, denominator: 1_000_000 },
+    },
+  ]);
+  expect(planClips(legacy)).toEqual(legacy.beats);
+  expect(JSON.parse(JSON.stringify(legacy))).not.toHaveProperty("sequence");
+});
+
+it("accepts sequence v2 plans and rejects invalid IDs, overlaps and source ranges", async () => {
+  const sequence = {
+    frameRate: { numerator: 24, denominator: 1 },
+    width: 1920,
+    height: 1080,
+    tracks: [
+      {
+        id: "v1",
+        name: "Picture",
+        kind: "video",
+        items: [
+          {
+            id: "a",
+            kind: "clip",
+            shot: 1,
+            source: {
+              start: { value: 0, numerator: 1, denominator: 1_000_000 },
+              duration: {
+                value: 1_000_000,
+                numerator: 1,
+                denominator: 1_000_000,
+              },
+            },
+            timelineStart: { value: 0, numerator: 1, denominator: 1_000_000 },
+          },
+          {
+            id: "b",
+            kind: "clip",
+            shot: 3,
+            source: {
+              start: { value: 4_000_000, numerator: 1, denominator: 1_000_000 },
+              duration: {
+                value: 1_000_000,
+                numerator: 1,
+                denominator: 1_000_000,
+              },
+            },
+            timelineStart: {
+              value: 1_000_000,
+              numerator: 1,
+              denominator: 1_000_000,
+            },
+          },
+        ],
+      },
+    ],
+  };
+  const plan = { schemaVersion: 2 as const, title: "Sequence", sequence };
+  expect(sequenceSchema.safeParse(sequence).success).toBe(true);
+  expect(await tool.run(plan, ctx)).toMatchObject({
+    ok: true,
+    version: 1,
+    totalDurationUs: 2_000_000,
+  });
+  const overlap = structuredClone(sequence);
+  overlap.tracks[0]!.items[1]!.timelineStart.value = 500_000;
+  expect(
+    planSchema.safeParse({ title: "Overlap", sequence: overlap }).success,
+  ).toBe(false);
+  const duplicate = structuredClone(sequence);
+  duplicate.tracks[0]!.items[1]!.id = "a";
+  expect(() => validateSequence(sequenceSchema.parse(duplicate))).toThrow(
+    "unique",
+  );
+});
+
+it("reviews dialogue without saving and permits a range across indexed shots", async () => {
+  const db = openIndex(join(ctx.metadataDirectory, "index.sqlite"));
+  try {
+    db.exec(`UPDATE asset_versions SET duration=8;
+      INSERT INTO transcripts(asset_version,start_us,end_us,text,language,model)
+      VALUES(1,850000,1100000,'first line','en','fixture'),
+            (1,2900000,3200000,'last line','en','fixture');`);
+  } finally {
+    db.close();
+  }
+  const plan = {
+    title: "A continuous scene",
+    beats: [
+      {
+        label: "Whole exchange",
+        clips: [{ assetVersion: 1, inUs: 1e6, outUs: 3e6 }],
+      },
+    ],
+  };
+  expect(await tool.run({ ...plan, reviewDialogue: true }, ctx)).toMatchObject({
+    ok: true,
+    dialogue: [
+      { boundary: "in", status: "inside-speech", suggestedUs: 1_220_000 },
+      { boundary: "out", status: "inside-speech", suggestedUs: 2_780_000 },
+    ],
+  });
+  expect(await readdir(ctx.metadataDirectory)).not.toContain("plans");
+  expect(await tool.run(plan, ctx)).toMatchObject({
+    ok: true,
+    version: 1,
+    totalDurationUs: 2e6,
+    warnings: expect.arrayContaining(["Shot 2 is tagged avoid."]),
+  });
 });

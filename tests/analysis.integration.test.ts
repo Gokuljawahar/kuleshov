@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import { runFfmpeg } from "../src/ffmpeg/runner.js";
 import { inspectEditMedia } from "../src/ffmpeg/edit-probe.js";
 import { createToolRegistry } from "../src/commands/register-tools.js";
 import { loadProjectContext } from "../src/project/context.js";
+import { runCommand } from "../src/cli/execute.js";
 import { recognize } from "../src/whisper/runner.js";
 vi.mock("../src/whisper/runner.js", () => ({ recognize: vi.fn() }));
 import { connect } from "../src/project/database.js";
@@ -45,6 +46,29 @@ it("indexes a hard cut and a silent gap and reuses all completed stages", async 
       skipped: [],
     });
     const index = registry.get("index");
+    const write = vi.fn<(text: string) => void>();
+    const execution = await runCommand(index, root, false, write);
+    expect(execution.exitCode).toBe(0);
+    const updates = write.mock.calls.map(([line]) => line);
+    expect(updates[0]).toContain(
+      "Reading media metadata | 0/8 jobs processed | cut.mp4",
+    );
+    expect(updates[1]).toContain(
+      "Generating proxy | 1/8 jobs processed | cut.mp4",
+    );
+    expect(updates.some((line) => /Generating proxy \d+%/.test(line))).toBe(
+      true,
+    );
+    expect(
+      updates.some((line) => line.includes("Extracting keyframes 50%")),
+    ).toBe(true);
+    expect(updates.some((line) => line.includes("Ranking shots 100%"))).toBe(
+      true,
+    );
+    expect(updates.at(-2)).toContain(
+      "100.0% | Indexing finished | 8/8 jobs processed",
+    );
+    expect(updates.at(-1)).toBe("\n");
     const result = await index.run({}, context);
     const db = connect(join(context.metadataDirectory, "index.sqlite"), true);
     try {
@@ -136,6 +160,32 @@ it("indexes a hard cut and a silent gap and reuses all completed stages", async 
           confidence: null,
         },
       ]);
+      const newModel = join(root, "ggml-base.bin");
+      await writeFile(newModel, "model fixture");
+      vi.stubEnv("KULESHOV_WHISPER_MODEL", newModel);
+      vi.mocked(recognize).mockResolvedValueOnce({
+        result: { language: "ta" },
+        transcription: [
+          {
+            offsets: { from: 500, to: 800 },
+            text: "\u0bb5\u0ba3\u0b95\u0bcd\u0b95\u0bae\u0bcd",
+          },
+        ],
+      });
+      expect(await index.run({ resume: true }, context)).toMatchObject({
+        done: 8,
+        failed: 0,
+      });
+      expect(
+        db.prepare("SELECT language,model FROM transcripts").all(),
+      ).toEqual([{ language: "ta", model: "ggml-base.bin" }]);
+      expect(
+        db
+          .prepare(
+            "SELECT count(*) AS n FROM transcript_fts WHERE transcript_fts MATCH 'speech'",
+          )
+          .get()?.n,
+      ).toBe(0);
     } finally {
       db.close();
     }
@@ -189,6 +239,62 @@ it("records missing audio separately from silence for an uncut clip", async () =
     } finally {
       db.close();
     }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 30000);
+
+it("builds a searchable moment pass from an edit-ready source and defers full indexing", async () => {
+  const root = await mkdtemp(join(tmpdir(), "moment-pass-"));
+  try {
+    await runFfmpeg([
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc2=s=160x90:r=24:d=2",
+      "-c:v",
+      "libx264",
+      join(root, "take.mp4"),
+    ]);
+    const context = await loadProjectContext(root);
+    const registry = createToolRegistry();
+    await registry.get("init").run({ privacy: "local" }, context);
+    const index = registry.get("index");
+    expect(
+      await index.run(
+        index.parseCliInput([], { "moment-pass": true }),
+        context,
+      ),
+    ).toEqual({ ok: true, done: 5, pending: 3, skipped: 0, failed: 0 });
+    expect(await index.run({ status: true }, context)).toMatchObject({
+      stages: {
+        motion: { done: 1 },
+        keyframes: { pending: 1 },
+        transcribe: { pending: 1 },
+        score: { pending: 1 },
+      },
+    });
+    expect(
+      await registry
+        .get("search")
+        .run({ moments: true, signal: "motion" }, context),
+    ).toMatchObject({ ok: true, moments: [{ file: "take.mp4" }] });
+    const proxy = await inspectEditMedia(
+      join(context.metadataDirectory, "cache", "proxies", "1.mp4"),
+    );
+    expect(proxy.video).toMatchObject({
+      width: 160,
+      height: 90,
+      codec_name: "h264",
+    });
+    expect(await index.run({ resume: true }, context)).toMatchObject({
+      done: 7,
+      pending: 0,
+      skipped: 1,
+      failed: 0,
+    });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

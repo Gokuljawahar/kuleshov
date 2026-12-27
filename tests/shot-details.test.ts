@@ -103,6 +103,39 @@ it("describes stored evidence, reuses cached frames and repairs a missing still 
           )
           .all(id),
       ).toEqual([{ time_us: 500000, path: paths[0] }]);
+      db.prepare("UPDATE shots SET end_us=120000000 WHERE id=?").run(id);
+      const line = db.prepare(
+        "INSERT INTO transcripts(asset_version,start_us,end_us,text,language,model) VALUES(?,?,?,?,?,?)",
+      );
+      for (let i = 1; i <= 25; i++)
+        line.run(
+          version,
+          600_000 + i,
+          800_000 + i,
+          "x".repeat(500),
+          "ta",
+          "test",
+        );
+      line.run(version, 25_000_000, 25_500_000, "later line", "en", "test");
+      const firstPage = await describe.runForJson(args, ctx);
+      expect(firstPage.value).toMatchObject({
+        evidenceWindow: {
+          startUs: 0,
+          endUs: 20_000_000,
+          nextStartUs: 20_000_000,
+          transcriptCapped: true,
+        },
+      });
+      expect(firstPage.value.transcript).toHaveLength(20);
+      expect(firstPage.value.transcript).toContainEqual(
+        expect.objectContaining({ text: "x".repeat(320) }),
+      );
+      await expect(
+        describe.run({ shot: id, atUs: 25_000_000, seconds: 2 }, ctx),
+      ).resolves.toMatchObject({
+        transcript: [{ text: "later line" }],
+        evidenceWindow: { startUs: 25_000_000, endUs: 27_000_000 },
+      });
       for (const tool of [describe, frames])
         await expect(tool.run({ shot: 999 }, ctx)).resolves.toMatchObject({
           ok: false,

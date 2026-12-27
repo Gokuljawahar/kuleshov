@@ -3,7 +3,7 @@ import { createReadStream } from "node:fs";
 import { createHash } from "node:crypto";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
-import { runFfmpeg } from "../ffmpeg/runner.js";
+import { runFfmpeg, type FfmpegRunOptions } from "../ffmpeg/runner.js";
 
 export interface StageContext {
   db: DatabaseSync;
@@ -13,6 +13,9 @@ export interface StageContext {
   source: string;
   fingerprint: string;
   durationUs: number;
+  onProgress?: (percent: number) => void;
+  momentPass?: boolean;
+  signal?: AbortSignal;
 }
 
 export class StageSkipped extends Error {}
@@ -20,6 +23,7 @@ export class StageSkipped extends Error {}
 export interface Stage {
   name: string;
   migration: string;
+  incremental?: boolean;
   run(context: StageContext): Promise<void>;
 }
 
@@ -32,12 +36,16 @@ export async function renderArtifact(
   kind: string,
   relative: string,
   args: string[],
+  options?: FfmpegRunOptions,
 ): Promise<number> {
   const path = join(dirname(context.directory), relative);
   await mkdir(dirname(path), { recursive: true });
   const temporary = path + ".partial" + extname(path);
   try {
-    await runFfmpeg(["-nostdin", "-y", "-v", "error", ...args, temporary]);
+    await runFfmpeg(
+      ["-nostdin", "-y", "-v", "error", ...args, temporary],
+      options,
+    );
     if (!(await stat(temporary)).size)
       throw new Error("Empty artifact: " + relative);
     const hash = createHash("sha256");

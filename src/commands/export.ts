@@ -5,6 +5,7 @@ import type { ProjectContext } from "../project/context.js";
 import { stageEdit } from "../project/edit-files.js";
 import { historyPath } from "../project/history.js";
 import { timelineDocument } from "../project/interchange.js";
+import { mltDocument } from "../project/mlt-interchange.js";
 import { readPlanVersion } from "../project/plan-versions.js";
 import { renderInputs } from "../project/render-inputs.js";
 import type { Tool, ConfirmationRequired, ToolFailure } from "../tools/tool.js";
@@ -13,7 +14,7 @@ import { resultLines } from "./retrieval.js";
 
 const schema = z.strictObject({
   revision: z.int().positive(),
-  format: z.enum(["otio", "fcpxml"]),
+  format: z.enum(["otio", "fcpxml", "mlt"]),
   output: z.string().min(1).optional(),
   force: z.boolean().optional(),
   confirm: z.boolean().optional(),
@@ -31,7 +32,8 @@ type Result =
     };
 class ExportTool implements Tool<Input, Result> {
   readonly name = "export";
-  readonly description = "Export a saved plan as an OTIO or FCPXML timeline";
+  readonly description =
+    "Export a saved plan as an OTIO, FCPXML or MLT timeline";
   readonly inputSchema = schema;
   async run(input: Input, context: ProjectContext): Promise<Result> {
     try {
@@ -42,8 +44,29 @@ class ExportTool implements Tool<Input, Result> {
           "Use an output filename ending in ." + format,
         );
       const plan = await readPlanVersion(context, revision);
-      const { clips, sources } = await renderInputs(context, plan, "final");
-      const body = timelineDocument(plan, clips, format);
+      const {
+        clips: segments,
+        audio,
+        cutaways,
+        sources,
+      } = await renderInputs(context, plan, "final");
+      if (cutaways.length)
+        throw new ToolRegistryError(
+          "Timeline interchange cannot preserve cutaways or dissolves yet. Render the sequence as video to preserve them.",
+        );
+      if (audio.length)
+        throw new ToolRegistryError(
+          "Timeline interchange cannot preserve independent audio tracks yet. Render a video to preserve the mix.",
+        );
+      const clips = segments.filter((segment) => "path" in segment);
+      if (format !== "mlt" && clips.length !== segments.length)
+        throw new ToolRegistryError(
+          "Timeline interchange cannot preserve explicit gaps yet. Render a video to preserve the gaps.",
+        );
+      const body =
+        format === "mlt"
+          ? mltDocument(segments)
+          : timelineDocument(plan, clips, format);
       const result = await stageEdit(
         context,
         sources,
@@ -64,7 +87,15 @@ class ExportTool implements Tool<Input, Result> {
           historyPath(context.root, source.path),
         ),
         omissions: [
-          "Grades, titles, clip gain, framing, stereo mix and render-time padding are omitted. Original media carries its embedded audio.",
+          ...(format === "mlt"
+            ? ["MLT source positions are rounded to the nearest 24 fps frame."]
+            : []),
+          "Color transforms, grades, titles, clip gain, framing, stereo mix and render-time padding are omitted. Original media carries its embedded audio.",
+          ...(clips.some((clip) => clip.muteSourceAudio)
+            ? [
+                "Clip mutes are baked into rendered video only. This timeline references the original audio.",
+              ]
+            : []),
         ],
       };
     } catch (error) {
@@ -80,7 +111,7 @@ export function registerExportTool(registry: ToolRegistry): void {
     text: resultLines,
     cli: {
       usage:
-        "--revision N --format otio|fcpxml [--output FILE] [--force --confirm]",
+        "--revision N --format otio|fcpxml|mlt [--output FILE] [--force --confirm]",
       options: {
         revision: { type: "string" },
         format: { type: "string" },

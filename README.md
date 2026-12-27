@@ -27,7 +27,15 @@ Choose **Connect another MCP agent** to display the local server configuration f
 
 ### Scripting and automation
 
-Install Node.js 22.13 or newer and ensure `ffmpeg` and `ffprobe` are available on PATH. Run these commands from a fresh checkout.
+Use native Node.js 22.13 or newer on Windows, Linux, or macOS. Install FFmpeg with `ffmpeg` and `ffprobe` on PATH. The render workflow uses the `libx264` encoder and the title workflow uses the `drawtext` filter.
+
+| Platform | FFmpeg installation |
+| --- | --- |
+| Windows | `winget install Gyan.FFmpeg` |
+| Ubuntu or Debian | `sudo apt install ffmpeg fonts-dejavu-core` |
+| macOS | `brew install ffmpeg-full`. Put `$(brew --prefix ffmpeg-full)/bin` on PATH before other FFmpeg installations. |
+
+Local playback uses `ffplay` when available. Codex chat, whisper.cpp transcription, and local MLT playback or rendering each use their own optional executable. MLT XML export runs through Kuleshov on all three platforms. Run these commands from a fresh checkout.
 
 ```sh
 npm install
@@ -62,6 +70,8 @@ args = ["D:/codex_hackathon/dist/cli.js", "mcp", "--project", "D:/path/to/footag
 Open a new Codex session and ask it to call Kuleshov's `doctor` tool.
 See the [Codex MCP configuration guide](https://developers.openai.com/codex/mcp/).
 
+When indexing or rendering in the terminal, the progress line shows the current stage. Index percentages count processed jobs. A second percentage appears for stages that can measure their own work, such as proxy generation or transcription. Preview and master renders show segment preparation, encoding, and output verification. JSON mode returns a single result for scripts.
+
 ## Editing footage
 
 ```sh
@@ -79,6 +89,43 @@ Trim accepts non-negative seconds or `HH:MM:SS(.ms)`. The end time must be after
 The editing tools use the primary video and first audio stream. Re-encoded MP4/MOV/MKV outputs use H.264 and AAC. WebM uses VP9 and Opus, and AVI uses MPEG-4 and MP3.
 
 Default renders are MP4 files under `renders/`, named for the input and trim range or the first concat input and clip count. `--output <file>` selects a different output path. An existing output requires `--force` to replace it. Selected inputs and indexed project footage are protected from overwrite, including file aliases. Successful edits append a JSON Lines record containing the timestamp, tool, input paths (and trim times if applicable), and final output path to `.kuleshov/history.jsonl`. History uses forward slashes and paths relative to the project root. Keep footage and renders inside the project when moving it. External files must stay in the same relative location and on the same volume as the project. CLI results still report the absolute output path.
+
+## Find moments and review alternate cuts
+
+In the terminal studio, choose **Find footage moments** to explore speech, motion, or audio peaks and play a timed result. For a long source, choose the recording and a half-hour section. Use **Edit with Codex** to chat about what you want to keep or cut, then **Review alternate cuts** to compare proposals. These flows use the project index directly from the menu.
+
+For a long recording, choose **Quick index for visual and audio moments** to run shot detection, audio analysis, and motion analysis before full indexing. This pass can remux compatible 480p or 540p MP4 footage as a source-resolution proxy. Choose **Import footage and build index** afterward to complete keyframes, transcription, and ranking. The CLI equivalent is `kuleshov index --resume --moment-pass`.
+
+The local agent can request moments for one source and time range. Shot details expose 20 seconds by default, with a maximum requested window of 60 seconds and bounded transcript and audio results. Footage and the transcript index stay on disk. Agent access to excerpts uses the project's existing consent setting.
+
+For Tamil and other languages install the multilingual whisper.cpp model `ggml-base.bin` using **Optional tool setup**, then choose **Import footage and build index**. The studio prefers that model when available and retains the English-only fallback. Changing models refreshes existing transcript rows on resume. Transcript search uses words in the original language.
+
+```sh
+kuleshov search "opening line" --moments --json
+kuleshov search --moments --signal motion --limit 12 --json
+kuleshov search --moments --signal speech --file stream.mp4 --start-us 1800000000 --end-us 3600000000 --limit 12 --json
+kuleshov search --moments --signal audio --limit 12 --json
+kuleshov plan --file chronological.json --draft
+kuleshov plan --file nonlinear.json --draft
+```
+
+Moment results include a source range, cue time, shot ID and the evidence used to rank the result. Motion and audio hits use windows of up to eight seconds. Run `kuleshov index --resume` to populate motion windows in an existing project.
+
+Draft revisions preserve the active cut. In the terminal studio, choose **Review alternate cuts** to compare source and timeline ranges, render and play either preview, and approve a whole revision as the active cut. The local MCP search tool accepts `moments: true` and the plan tool accepts `draftOnly: true`.
+
+### Protect story beats and edit a passage
+
+In **Review alternate cuts**, choose **Edit a passage** to adjust a source range, apply one dialogue suggestion, or copy one range from the other revision. The change saves as a new inactive draft, which can be previewed from the same menu. Duration changes ripple on a single video track without transitions. More complex timelines can use same-duration replacements.
+
+Choose **Protect as a story passage** and mark the passage as a setup, payoff, or context for a named beat. **Compare protected story passages** shows whether each revision covers, partially covers, or omits each range. Plan validation warns about incomplete coverage. The editor can remove protection or explicitly activate a revision with omissions.
+
+Long indexing publishes completed audio sections on zero-offset sources, motion groups at detected shot boundaries, and local transcript sections as they finish. Search can use those committed ranges during later work. **Import footage and build index** resumes the queue. CLI **index --status** reports available time for unfinished stages. Media probing, proxy creation and shot detection run per source. Long previews and masters reuse completed eligible segment encodes when retried. The cache lives under `.kuleshov/cache/render-segments`, title segments encode again, and final assembly restarts on retry.
+
+### Keep whole scenes and review dialogue
+
+Moment search returns an `assetVersion` that can be used with `inUs` and `outUs` in a plan clip. A range can cover multiple detected shots in the same indexed source version. Existing clips can continue using a shot ID.
+
+Choose **Review dialogue cut points** under **Review alternate cuts**, or run `kuleshov plan --file plan.json --review-dialogue --json`. The review flags boundaries inside transcript segments and suggests nearby positions with room around speech when possible. The report leaves plan revisions and the active cut unchanged.
 
 ## Render and hand off a saved cut
 

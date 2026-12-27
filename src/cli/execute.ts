@@ -11,13 +11,29 @@ export async function runCommand(
 ): Promise<CliExecution> {
   const controller = new AbortController();
   const cancel = (): void => controller.abort();
-  const progress = createProgressReporter(json, writeProgress, tool.name === "index" ? "Index" : "FFmpeg");
+  const progress = createProgressReporter(
+    json,
+    writeProgress,
+    tool.name === "index"
+      ? "Index"
+      : tool.name === "render"
+        ? "Render"
+        : "FFmpeg",
+  );
   process.on("SIGINT", cancel);
   try {
-    const context = await loadProjectContext(directory, {
-      signal: controller.signal,
-      onProgress: progress.onProgress,
-    }, tool.name === "index" && typeof input === "object" && input !== null && "status" in input && input.status === true);
+    const context = await loadProjectContext(
+      directory,
+      {
+        signal: controller.signal,
+        onProgress: json ? undefined : progress.onProgress,
+      },
+      tool.name === "index" &&
+        typeof input === "object" &&
+        input !== null &&
+        "status" in input &&
+        input.status === true,
+    );
     return await tool.runForCli(input, context, json);
   } finally {
     process.off("SIGINT", cancel);

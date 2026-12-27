@@ -7,7 +7,7 @@ const execFileAsync = promisify(execFile);
 
 export const installHint =
   "Install FFmpeg (includes ffprobe) and add both executables to PATH. " +
-  "On Windows, run winget install Gyan.FFmpeg. On macOS, run brew install ffmpeg. " +
+  "On Windows, run winget install Gyan.FFmpeg. On macOS, run brew install ffmpeg-full. " +
   "On Ubuntu, run sudo apt install ffmpeg. Restart your terminal after installation.";
 
 /** Set timeoutMs to 0 to allow the process to run without a timeout. */

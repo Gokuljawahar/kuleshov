@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { sourceColorTags } from "../media/color.js";
 import { MediaEditError } from "../media/editing.js";
 import type { MediaExecutionOptions } from "../media/media-engine.js";
 import { installHint, isMissingExecutable, runExecutable } from "./process.js";
 
 const streamSchema = z.object({
+  ...sourceColorTags.shape,
   codec_type: z.string(),
   codec_name: z.string().optional(),
   codec_tag_string: z.string().optional(),
