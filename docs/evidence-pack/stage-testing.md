@@ -15,3 +15,5 @@ The merged Windows, Ubuntu, and macOS CI jobs passed. The rehearsal checked outp
 [Main CI](https://github.com/Gokuljawahar/kuleshov/actions/runs/52055297664) · [Rehearsal](rehearsal.md) · [Model and effort log](model-effort-log.md)
 
 [Motion spread experiment and index-checksum verification](motion-spread-result.md). Spread is excluded from the candidate.
+
+[Local sampled keyframe verification](keyframe-sampling-verification.md) documents timestamp, locking, cache, timing and real MCP checks for the feature branch.
