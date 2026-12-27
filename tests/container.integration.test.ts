@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,7 +30,9 @@ it.skipIf(toolsMissing).each([
 ])(
   "re-encodes $input into a muxer-compatible $output",
   async ({ input, output, codec, pixelFormat, end }) => {
-    const directory = await mkdtemp(join(tmpdir(), "kuleshov-muxer-"));
+    const directory = await mkdtemp(
+      join(await realpath(tmpdir()), "kuleshov-muxer-"),
+    );
     try {
       const source = join(directory, input);
       await runExecutable(

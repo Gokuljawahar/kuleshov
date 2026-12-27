@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { access, mkdtemp, readFile, rm } from "node:fs/promises";
+import { access, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,7 +88,9 @@ describe.skipIf(toolsMissing)("real FFmpeg editing tools", () => {
   }
 
   beforeEach(async () => {
-    directory = await mkdtemp(join(tmpdir(), "kuleshov-edit-integration-"));
+    directory = await mkdtemp(
+      join(await realpath(tmpdir()), "kuleshov-edit-integration-"),
+    );
     await generate(first, "160x120", "mpeg4");
     await generate(second, "160x120", "mpeg4");
     await generate(different, "120x160", "libx264", true);

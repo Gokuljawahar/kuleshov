@@ -319,6 +319,7 @@ export async function renderTimeline(
       onProgress: ({ percent }) => report(encoding, clips.length, percent),
     },
   );
+  report(encoding, clips.length, 100);
   report("Verifying output", clips.length + 1);
   const result = await inspectEditMedia(output, options);
   if (
