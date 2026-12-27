@@ -114,3 +114,8 @@ The build and npm pack succeeded. An isolated offline installation ran the insta
 successfully on Windows with FFmpeg 9.1, ffprobe, and SQLite FTS5. Windows and Ubuntu PR checks passed before merge. The macOS checks passed afterward, and
 [main CI](https://github.com/Gokuljawahar/kuleshov/actions/runs/52055297664) passed on all three platforms. The previous
 sections document the full footage rehearsals.
+
+The [23-second studio walkthrough](https://github.com/Gokuljawahar/kuleshov/releases/tag/workshop-demo) uses excerpts from the installed Windows terminal session and the actual
+synthetic preview. The session opened a six-source project, found timed motion ranges, compared revision 1 with
+revision 2, and rendered the inactive revision 2 while revision 1 remained active. FFprobe verified the alternate
+preview at 960 ? 540 and 60 seconds. The public walkthrough is silent and contains only synthetic media.

@@ -13,7 +13,7 @@ The labels below are provisional and follow the [project plan](../PROJECT_PLAN.m
 | [Architecture and design](stage-architecture.md) | [Design decisions](design.md) and [production architecture](../ARCHITECTURE_PRODUCTION.md) | Map the design note to the official stage name. |
 | [Implementation](stage-implementation.md) | [Commit history](https://github.com/Gokuljawahar/kuleshov/commits/main/) and [merged production pilot PR](https://github.com/Gokuljawahar/kuleshov/pull/1) | Link the commits to the corresponding verified task entries. |
 | [Testing and verification](stage-testing.md) | [Rehearsal](rehearsal.md) and [PR checks](https://github.com/Gokuljawahar/kuleshov/pull/1/checks) | Merged CI passed on Windows, Ubuntu, and macOS. |
-| [Review and iteration](stage-review.md) | [Alternate cuts, dialogue review, and benchmark findings](rehearsal.md) | Capture the current terminal walkthrough and final reviewer decision. |
+| [Review and iteration](stage-review.md) | [Alternate cuts, dialogue review, and benchmark findings](rehearsal.md) | [Current studio walkthrough](https://github.com/Gokuljawahar/kuleshov/releases/tag/workshop-demo) is published. Final reviewer decision is pending. |
 | [Packaging and delivery](stage-packaging.md) | [Installed local release candidate](rehearsal.md#december-27-merged-release-candidate) | Record distribution approval and any submission artifact links. |
 | [Evaluation and documentation](stage-evaluation.md) | [Field-test results and limitations](rehearsal.md) | Record owner acceptance and the submission receipt after submission. |
 

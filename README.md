@@ -174,6 +174,8 @@ The integration tests generate their own test footage and skip when the required
 
 ## Build Challenge submission
 
+[Watch the 23-second studio walkthrough](https://github.com/Gokuljawahar/kuleshov/releases/tag/workshop-demo).
+
 - [x] [Public GitHub repository with visible, meaningful commits](https://github.com/Gokuljawahar/kuleshov/commits/main/)
 - [x] Root AGENTS.md
 - [ ] [Evidence Pack](docs/evidence-pack/README.md) covering all eight official lifecycle stages, with model and reasoning effort logged per task
