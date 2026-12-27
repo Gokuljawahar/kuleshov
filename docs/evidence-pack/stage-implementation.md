@@ -1,6 +1,4 @@
-# Implementation
-
-This heading uses the provisional stage name from the project plan.
+# Build
 
 ## Task
 

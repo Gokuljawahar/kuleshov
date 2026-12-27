@@ -178,9 +178,9 @@ The integration tests generate their own test footage and skip when the required
 
 - [x] [Public GitHub repository with visible, meaningful commits](https://github.com/Gokuljawahar/kuleshov/commits/main/)
 - [x] Root AGENTS.md
-- [ ] [Evidence Pack](docs/evidence-pack/README.md) covering all eight official lifecycle stages, with model and reasoning effort logged per task
-- [x] Runnable local release candidate documented in the [rehearsal report](docs/evidence-pack/rehearsal.md)
-- [ ] Entry submitted through the [Submit Your Build Google Form](https://forms.gle/fsh5LvBNnS5hYz4f9)
+- [x] [Evidence Pack](docs/evidence-pack/README.md) covering all eight official lifecycle stages, with model and reasoning effort recorded where verified
+- [x] [Runnable workshop release](https://github.com/Gokuljawahar/kuleshov/releases/tag/v0.1.0-workshop) documented in the [rehearsal report](docs/evidence-pack/rehearsal.md)
+- [ ] Entry submitted through the [Submit Your Build Google Form](https://docs.google.com/forms/d/e/1FAIpQLScmhNGybHj5MBDIqfYy_u_bZWBR7xec9_VbiInaSVbRYESVjg/viewform)
 
 Owner — Gokul Jawahar. GitHub username: [Gokuljawahar](https://github.com/Gokuljawahar).
 

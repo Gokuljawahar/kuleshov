@@ -1,17 +1,15 @@
-# Evaluation and documentation
-
-This heading uses the provisional stage name from the project plan.
+# Document
 
 ## Task
 
-Measure what Kuleshov can automate and what still needs editorial or delivery qualification.
+Explain installation, tool dependencies, the editing workflow, and the evidence behind the release.
 
 ## Codex use
 
-Codex gathered timings, source and output checks, and failure cases from synthetic, spacewalk, and gameplay rehearsals.
+Codex updated the README, project plan and rehearsal as the studio gained local dependency setup, alternate review and recoverable jobs. Architecture decision records explain the choices around project consent, the index, timeline interchange and finishing. The submission pass linked claims to reproducible checks and mapped the evidence to the organizer's lifecycle.
 
 ## Outcome and verification
 
-The evidence supports local SDR editing and assisted review. Long-form field qualification, target desktop-editor imports, and owner acceptance remain open.
+The public README covers installation, startup, optional executables and CLI use. The rehearsal documents the package smoke install and reports limitations from synthetic, spacewalk and gameplay trials. A published walkthrough shows the actual studio workflow through terminal excerpts and its verified render. Submission documentation link checks verified local targets.
 
-[Rehearsal findings](rehearsal.md) ? [Acceptance gates](../ARCHITECTURE_PRODUCTION.md#acceptance-gates) ? [Model and effort log](model-effort-log.md)
+[README](../../README.md) ? [Architecture](../ARCHITECTURE_PRODUCTION.md) ? [Rehearsal](rehearsal.md) ? [Walkthrough](https://github.com/Gokuljawahar/kuleshov/releases/tag/workshop-demo) ? [Model and effort log](model-effort-log.md)

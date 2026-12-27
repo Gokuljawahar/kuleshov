@@ -37,7 +37,7 @@ All six story sources were drawn locally. They contain no camera footage of peop
 
 The local package is `build/handoff/kuleshov-0.1.0.tgz`. Under `build/handoff/last-crossing/`, open `demo.mp4` for the narrated-by-captions walkthrough, `exports/last-crossing-v2.mp4` for the master, and `exports/plan-2.otio` or `exports/plan-2.fcpxml` for the cut list. The same folder holds both drafts, the two previews under `.kuleshov/previews/`, three still proofs under `proofs/`, and measurement and hash evidence in `verified.json`. These generated artifacts stay local.
 
-The submission candidate awaits owner acceptance, official workshop stage labels and separate publication authorization.
+The December 24 candidate was awaiting owner acceptance and workshop submission details at this rehearsal.
 
 ## December 26 candidate refresh
 
@@ -119,3 +119,5 @@ The [23-second studio walkthrough](https://github.com/Gokuljawahar/kuleshov/rele
 synthetic preview. The session opened a six-source project, found timed motion ranges, compared revision 1 with
 revision 2, and rendered the inactive revision 2 while revision 1 remained active. FFprobe verified the alternate
 preview at 960 ? 540 and 60 seconds. The public walkthrough is silent and contains only synthetic media.
+
+The [public workshop release](https://github.com/Gokuljawahar/kuleshov/releases/tag/v0.1.0-workshop) provides the tested tarball built from application merge `e0f422d`.

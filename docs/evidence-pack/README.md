@@ -4,22 +4,22 @@
 
 ## Lifecycle evidence index
 
-The labels below are provisional and follow the [project plan](../PROJECT_PLAN.md#hackathon-evidence-map). The official workshop names are pending. Use those exact names in the stage files once the workshop materials are available.
+The stages below follow the [organizer's project submission form](https://docs.google.com/forms/d/e/1FAIpQLScmhNGybHj5MBDIqfYy_u_bZWBR7xec9_VbiInaSVbRYESVjg/viewform).
 
-| Provisional stage | Existing evidence | Open item |
-| --- | --- | --- |
-| [Discovery](stage-discovery.md) | [Editing problem and one-hour story goal](../PROJECT_PLAN.md) | Attach the original director brief and reference picks if cleared for sharing. |
-| [Requirements and planning](stage-requirements.md) | [Milestones and acceptance checks](../PROJECT_PLAN.md#daily-schedule) | Record the approvals actually received. |
-| [Architecture and design](stage-architecture.md) | [Design decisions](design.md) and [production architecture](../ARCHITECTURE_PRODUCTION.md) | Map the design note to the official stage name. |
-| [Implementation](stage-implementation.md) | [Commit history](https://github.com/Gokuljawahar/kuleshov/commits/main/) and [merged production pilot PR](https://github.com/Gokuljawahar/kuleshov/pull/1) | Link the commits to the corresponding verified task entries. |
-| [Testing and verification](stage-testing.md) | [Rehearsal](rehearsal.md) and [PR checks](https://github.com/Gokuljawahar/kuleshov/pull/1/checks) | Merged CI passed on Windows, Ubuntu, and macOS. |
-| [Review and iteration](stage-review.md) | [Alternate cuts, dialogue review, and benchmark findings](rehearsal.md) | [Current studio walkthrough](https://github.com/Gokuljawahar/kuleshov/releases/tag/workshop-demo) is published. Final reviewer decision is pending. |
-| [Packaging and delivery](stage-packaging.md) | [Installed local release candidate](rehearsal.md#december-27-merged-release-candidate) | Record distribution approval and any submission artifact links. |
-| [Evaluation and documentation](stage-evaluation.md) | [Field-test results and limitations](rehearsal.md) | Record owner acceptance and the submission receipt after submission. |
+| Official stage | Evidence |
+| --- | --- |
+| [Understand](stage-discovery.md) | Editing problem, goals and real-footage discovery |
+| [Plan](stage-requirements.md) | Requirements, milestones and architecture decisions |
+| [Build](stage-implementation.md) | Source changes and production pilot PR |
+| [Test](stage-testing.md) | Generated fixtures, real-media rehearsal and cross-platform CI |
+| [Review](stage-review.md) | Editorial comparisons and code and CI review |
+| [Document](stage-evaluation.md) | Setup, decisions, field measurements and walkthrough |
+| [Ship](stage-packaging.md) | [Runnable workshop release](https://github.com/Gokuljawahar/kuleshov/releases/tag/v0.1.0-workshop) and verified local install |
+| [Automate](stage-automate.md) | GitHub Actions, shared MCP and CLI tools, skill and job recovery |
 
-The [model and reasoning-effort log](model-effort-log.md) includes December 26 and 27 entries recovered from Codex turn metadata. The oldest scaffold entry still has unknown metadata.
+The [model and effort log](model-effort-log.md) includes verified December 26 and 27 entries. It preserves the labels used during those sessions. The earliest scaffold metadata is unavailable. The submission file summarizes task exchanges and verification. Historical token usage and complete chat records are unavailable in that file.
 
-The [organizer's challenge page](https://www.geeksforgeeks.org/build-with-codex) confirms the event. The [project submission form](https://forms.gle/fsh5LvBNnS5hYz4f9) was linked in the organizer's participant email and requires sign-in. The public page and pre-workshop checklist do not specify the eight official stage names. Submission confirmation is pending.
+The [organizer's challenge page](https://www.geeksforgeeks.org/build-with-codex-access-code#challenge) specifies a one-month window. With the December 10, 2026 workshop date, the calendar deadline is January 10, 2027. The organizer materials examined give no cutoff time. Submission confirmation is pending.
 
 ## Open-source tools used
 

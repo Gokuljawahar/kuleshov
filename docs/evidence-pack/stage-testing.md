@@ -1,6 +1,4 @@
-# Testing and verification
-
-This heading uses the provisional stage name from the project plan.
+# Test
 
 ## Task
 

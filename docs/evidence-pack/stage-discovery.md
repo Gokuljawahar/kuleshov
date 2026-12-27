@@ -1,6 +1,4 @@
-# Discovery
-
-This heading uses the provisional stage name from the project plan.
+# Understand
 
 ## Task
 
